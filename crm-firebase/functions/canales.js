@@ -5,7 +5,7 @@ const crypto = require("crypto");
 const { toTelegramHtml, stripFormat } = require("./ficha");
 const ADS = require("./anuncios");
 const EMB = require("./embudos");
-const DCD_COLOR = "#4b3f9e"; // color base de Días con Dios (igual que en public/app.js)
+const DCD_COLOR = "#8a6a35"; // color base de Días con Dios (igual que en public/app.js)
 
 const CHANNELS = {
   whatsapp: { prefix: "wa_", label: "WhatsApp", window: true },

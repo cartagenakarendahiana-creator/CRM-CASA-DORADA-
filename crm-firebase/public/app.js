@@ -264,9 +264,9 @@ const ADMIN_ONLY = new Set(["lineabase", "segmentos", "listas", "ventacruzada", 
 const dcdMode = () => (S.ai || {}).mode === "dcd";
 const SALES_PAGES = new Set(["pedidos", "cotizaciones", "cartera", "carritos", "oportunidades", "reposicion", "productos", "promociones", "listas", "ventacruzada"]);
 const isDcdContact = c => (c.tags || []).some(t => /dias con dios/.test(norm(t))) || /dias con dios/.test(norm((pipeOf(c) || {}).name));
-const DCD_COLOR = "#4b3f9e"; // igual que en functions/canales.js
+const DCD_COLOR = "#8a6a35"; // igual que en functions/canales.js
 const dcdCfg = () => (S.ai || {}).dcd || {};
-const brandLogo = () => dcdMode() ? dcdCfg().logo || "logo-dcd.svg" : "logo-hc.svg";
+const brandLogo = () => dcdMode() ? dcdCfg().logo || "logo-dcd.png" : "logo-hc.svg";
 const brandName = () => dcdMode() ? "Días con Dios" : APP_NAME;
 const brandSub = () => dcdMode() ? APP_NAME : EMPRESA;
 // En modo Días con Dios, Conversaciones solo muestra la comunidad (y los chats nuevos desde que se activó el modo)
@@ -376,7 +376,7 @@ function renderShell() {
   root.innerHTML = `<div class="app">
     <aside class="side" id="side">
       <div class="side-top">
-        <div class="brand"><img class="brand-logo" src="${esc(brandLogo())}" alt=""><div><b>${esc(brandName())}</b><small>${esc(brandSub())}</small></div></div>
+        ${dcdMode() && !dcdCfg().logo ? `<div class="brand dcd-word"><img src="logo-dcd-texto.png" alt="Días con Dios"><small>${esc(APP_NAME)}</small></div>` : `<div class="brand"><img class="brand-logo" src="${esc(brandLogo())}" alt=""><div><b>${esc(brandName())}</b><small>${esc(brandSub())}</small></div></div>`}
         <label class="side-search">${icon("buscar")}<input id="gsearch" placeholder="Buscar contacto" value="${esc(S.search)}" autocomplete="off"></label>
       </div>
       <nav class="nav">${NAV.map(([h, items]) => [h, items.filter(([k]) => canView(k))]).filter(([, items]) => items.length).map(([h, items]) => (h ? `<h4><button class="grp" data-grp="${h}" aria-expanded="${!navClosed(h)}">${h}${icon("chev")}</button></h4>` : "") + (h && navClosed(h) && !items.some(([k]) => navOn(k)) ? "" : items.map(([k, t]) =>
@@ -388,7 +388,7 @@ function renderShell() {
         <button class="iconbtn" id="logout" title="Salir" aria-label="Salir">${icon("salir")}</button></div>
     </aside>
     <main class="main">
-      <div class="topbar-mobile"><button class="iconbtn" id="menuBtn" aria-label="Menú">${icon("menu")}</button><img class="brand-logo sm" src="${esc(brandLogo())}" alt=""><b class="brand-name">${esc(brandName())}</b></div>
+      <div class="topbar-mobile"><button class="iconbtn" id="menuBtn" aria-label="Menú">${icon("menu")}</button>${dcdMode() && !dcdCfg().logo ? `<img class="dcd-word-sm" src="logo-dcd-texto.png" alt="Días con Dios">` : `<img class="brand-logo sm" src="${esc(brandLogo())}" alt=""><b class="brand-name">${esc(brandName())}</b>`}</div>
       ${pushBanner()}${waAlert()}${dcdMode() && isAdmin() ? `<div class="banner"><span>🙏 Modo Días con Dios: lo de ventas de Casa Dorada está oculto y el agente habla como Días con Dios. <a href="#asesora" id="dcdGo">Cambiar modo</a></span></div>` : ""}${!anyChannel() ? `<div class="banner"><span>Aún no hay canales conectados: los mensajes se abren en tu WhatsApp y los registras aquí. ${isAdmin() ? '<a href="#canales">Conectar canales</a>' : ""}</span></div>` : ""}
       <div class="view" id="view"></div>
     </main></div>`;
@@ -1338,7 +1338,7 @@ function viewAsesora(el) {
         ${field("din", "Instrucciones de Días con Dios", "Qué es la comunidad, el enlace del plan y cómo acompañar. No vende ni habla de productos. Pasa a una persona los temas personales delicados.",
           `<textarea class="in cfg-big" id="din" rows="16" ${dis}>${esc(d.instructions || DCD_DEFAULT)}</textarea>`, true)}
         <h3 style="margin:22px 0 4px">Imagen y colores</h3><p class="muted" style="margin:0 0 10px">En modo Días con Dios el CRM muestra este logo y este color, y el chat de tu página web cambia su nombre, saludo y color.</p>
-        <div class="cfg-f"><label class="lb">Logo</label><div class="chrow" style="align-items:center;gap:12px"><img id="dlogoP" src="${esc(d.logo || "logo-dcd.svg")}" alt="" style="width:56px;height:56px;border-radius:14px;object-fit:cover;background:#fff;border:1px solid var(--line)">
+        <div class="cfg-f"><label class="lb">Logo</label><div class="chrow" style="align-items:center;gap:12px"><img id="dlogoP" src="${esc(d.logo || "logo-dcd.png")}" alt="" style="width:56px;height:56px;border-radius:14px;object-fit:cover;background:#fff;border:1px solid var(--line)">
           ${adm ? `<label class="btn sm">Subir logo<input type="file" id="dlogo" accept="image/*" hidden></label><button class="btn sm" type="button" id="dlogoX">Usar el logo base</button>` : ""}</div>
           <small class="muted">Una imagen cuadrada (PNG o JPG). Se ajusta sola a 256 × 256.</small></div>
         ${field("dcol", "Color", "", `<input class="in" type="color" id="dcol" value="${esc(/^#[0-9a-f]{6}$/i.test(d.color || "") ? d.color : DCD_COLOR)}" ${dis} style="max-width:90px;height:42px;padding:4px">`)}
@@ -1351,7 +1351,7 @@ function viewAsesora(el) {
           dcd: { name: $("#dnm").value.trim() || "Vale y Juli · asistente", instructions: $("#din").value.trim(), logo, color: $("#dcol").value, webTitle: $("#dwt").value.trim(), webGreeting: $("#dwg").value.trim() } },
           toDcd ? "Modo Días con Dios activado" : "Guardado"); };
       setTimeout(() => {
-        if ($("#dlogoX")) $("#dlogoX").onclick = () => { logo = ""; $("#dlogoP").src = "logo-dcd.svg"; };
+        if ($("#dlogoX")) $("#dlogoX").onclick = () => { logo = ""; $("#dlogoP").src = "logo-dcd.png"; };
         if ($("#dlogo")) $("#dlogo").onchange = e => { const f = e.target.files[0]; if (!f) return;
           const img = new Image(); img.onload = () => { const cv = document.createElement("canvas"); cv.width = cv.height = 256; const g = cv.getContext("2d"), k = Math.min(img.width, img.height);
             g.fillStyle = "#fff"; g.fillRect(0, 0, 256, 256); g.drawImage(img, (img.width - k) / 2, (img.height - k) / 2, k, k, 0, 0, 256, 256);
@@ -1936,9 +1936,9 @@ function contactSummary(c) {
     ${(S.priceLists || []).length ? `<div><p class="eyebrow">Lista de precios</p><select class="in" id="sList" ${isAdmin() ? "" : "disabled"}><option value="">${listFor({ ...c, priceList: "" }) ? "La del embudo: " + esc(listFor({ ...c, priceList: "" }).name) : "Precio normal"}</option>${S.priceLists.map(l => `<option value="${l.id}" ${c.priceList === l.id ? "selected" : ""}>${esc(l.name)}</option>`).join("")}</select></div>` : ""}
     <div><p class="eyebrow">Responsable</p><select class="in" id="sOwner"><option value="">Sin asignar</option>${ownerOptions().map(n => `<option ${c.owner === n ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></div>
     <div><p class="eyebrow">Qué busca</p><div class="inline-edit" id="sLook">${esc(c.looking || "—")}</div></div>
-    <div><p class="eyebrow">Producto elegido</p><div>${c.chosenProduct ? esc(c.chosenProduct.name) + " · " + money(c.chosenProduct.price) : "—"}</div><button class="btn sm" id="sProd" style="margin-top:6px">Elegir</button></div>
+    ${dcdMode() ? "" : `<div><p class="eyebrow">Producto elegido</p><div>${c.chosenProduct ? esc(c.chosenProduct.name) + " · " + money(c.chosenProduct.price) : "—"}</div><button class="btn sm" id="sProd" style="margin-top:6px">Elegir</button></div>
     <div><p class="eyebrow">Cotizaciones</p>${qs.map(q => `<div><a href="#" data-q="${q.id}">${esc(q.number)}</a> · ${money(q.total)} · <span class="muted">${esc(q.status)}</span></div>`).join("") || '<span class="muted">Ninguna</span>'}
-      <button class="btn sm" id="sQuote" style="margin-top:6px">Nueva cotización</button></div>
+      <button class="btn sm" id="sQuote" style="margin-top:6px">Nueva cotización</button></div>`}
     <button class="btn" id="sCard">Ver ficha completa</button>`;
 }
 function bindSummary(c) {
@@ -1947,8 +1947,8 @@ function bindSummary(c) {
   $("#sOwner").onchange = e => fb.update("contacts/" + c.id, { owner: e.target.value, ...stamp() });
   if ($("#sList")) $("#sList").onchange = e => fb.update("contacts/" + c.id, { priceList: e.target.value, ...stamp() });
   $("#sLook").onclick = () => editLooking(c);
-  $("#sProd").onclick = () => chooseProduct(c);
-  $("#sQuote").onclick = () => openQuote(null, c.id);
+  if ($("#sProd")) $("#sProd").onclick = () => chooseProduct(c);
+  if ($("#sQuote")) $("#sQuote").onclick = () => openQuote(null, c.id);
   $("#sCard").onclick = () => openContact(c.id);
   $$("[data-q]").forEach(a => a.onclick = e => { e.preventDefault(); openQuote(a.dataset.q); });
 }
