@@ -260,7 +260,11 @@ function fixOwners(list) {
 const ownerOptions = () => (isAdmin() ? S.team.filter(u => u.active !== false).map(u => u.name) : [S.me.name]);
 // Lo que un asesor no ve: configuración, difusiones, promociones, formularios, anuncios, importar y exportar
 const ADMIN_ONLY = new Set(["lineabase", "segmentos", "listas", "ventacruzada", "carritos", "campanas", "promociones", "formularios", "anuncios", "captacion", "integraciones", "canales", "conectores", "apps", "asesora", "automatizaciones", "plantillas", "equipo", "importar", "exportar"]);
-const canView = k => isAdmin() || !ADMIN_ONLY.has(k);
+// Modo Días con Dios (Configuración › Días con Dios): se ocultan Shopify, el catálogo y todo lo de ventas de Casa Dorada
+const dcdMode = () => (S.ai || {}).mode === "dcd";
+const SALES_PAGES = new Set(["pedidos", "cotizaciones", "cartera", "carritos", "oportunidades", "reposicion", "productos", "promociones", "listas", "ventacruzada"]);
+const isDcdContact = c => (c.tags || []).some(t => /dias con dios/.test(norm(t))) || /dias con dios/.test(norm((pipeOf(c) || {}).name));
+const canView = k => (isAdmin() || !ADMIN_ONLY.has(k)) && !(dcdMode() && SALES_PAGES.has(k));
 function startData() {
   const w = (name, path, opts) => S.unsubs.push(fb.watch(path, list => { S[name] = list; S.loaded[name] = true; S.syncedAt = Date.now(); scheduleRender(); }, opts,
     e => toast("No se pudo leer " + name + ": " + errMsg(e))));
@@ -362,11 +366,12 @@ function renderShell() {
     </aside>
     <main class="main">
       <div class="topbar-mobile"><button class="iconbtn" id="menuBtn" aria-label="Menú">${icon("menu")}</button><img class="brand-logo sm" src="logo-hc.svg" alt=""><b class="brand-name">${APP_NAME}</b></div>
-      ${pushBanner()}${waAlert()}${!anyChannel() ? `<div class="banner"><span>Aún no hay canales conectados: los mensajes se abren en tu WhatsApp y los registras aquí. ${isAdmin() ? '<a href="#canales">Conectar canales</a>' : ""}</span></div>` : ""}
+      ${pushBanner()}${waAlert()}${dcdMode() && isAdmin() ? `<div class="banner"><span>🙏 Modo Días con Dios: lo de ventas de Casa Dorada está oculto y el agente habla como Días con Dios. <a href="#asesora" id="dcdGo">Cambiar modo</a></span></div>` : ""}${!anyChannel() ? `<div class="banner"><span>Aún no hay canales conectados: los mensajes se abren en tu WhatsApp y los registras aquí. ${isAdmin() ? '<a href="#canales">Conectar canales</a>' : ""}</span></div>` : ""}
       <div class="view" id="view"></div>
     </main></div>`;
   $$("[data-pipego]").forEach(b => b.onclick = () => { $("#side").classList.remove("open"); S.embF = { ...(S.embF || {}), pipe: b.dataset.pipego, seg: "" }; S.embMore = {}; S.embSel && S.embSel.clear(); renderShell(); });
   $$("[data-go]").forEach(b => b.onclick = () => { $("#side").classList.remove("open"); S.hoyOpen = false; if (location.hash.slice(1) === b.dataset.go) renderShell(); else go(b.dataset.go); });
+  if ($("#dcdGo")) $("#dcdGo").onclick = () => { S.cfgTab = "agente"; S.cfgSec = "dcd"; };
   $("#logout").onclick = () => fb.logout();
   $("#pushBtn").onclick = () => S.pushOn ? openPushMenu() : enablePush();
   $("#soundBtn").onclick = () => { const on = !soundOn(); try { localStorage.setItem("crm-sound", on ? "1" : "0"); } catch { } if (on) { unlockAudio(); ding(); } toast(on ? "Sonará cada vez que un cliente escriba" : "Sonido de mensajes desactivado"); renderShell(); };
@@ -390,10 +395,10 @@ const aiName = () => (S.ai && S.ai.name) || "Sofía";
 const isAiName = n => / · IA$/.test(n || "");
 function aiState(c) {
   if (!S.ai || !S.ai.enabled) return { on: false, txt: "Asesora virtual apagada", cls: "" };
-  if ((c.tags || []).some(t => /dias con dios/.test(norm(t))) || /dias con dios/.test(norm(pipeOf(c).name))) return { on: false, txt: `${aiName()} no responde a Días con Dios`, cls: "amber" };
   if (c.aiOff) return { on: false, txt: `${aiName()} en pausa en este chat`, cls: "amber" };
   if (c.aiHandoff) return { on: false, txt: `${aiName()} pasó el chat a una persona · ${c.aiHandoff.reason || ""}`, cls: "red" };
   if ((c.aiPausedUntil || 0) > Date.now()) return { on: false, txt: `${aiName()} en pausa hasta ${whenLabel(c.aiPausedUntil)} porque escribió una persona`, cls: "amber" };
+  if (dcdMode() || isDcdContact(c)) return { on: true, txt: `${dcdName()} responde este chat (modo Días con Dios)`, cls: "green" };
   return { on: true, txt: `${aiName()} responde este chat`, cls: "green" };
 }
 function aiBar(c) {
@@ -879,7 +884,7 @@ function viewIntegraciones(el) {
   el.innerHTML = `<div class="page">
     <div class="page-head"><div><h1>Integraciones</h1><span class="sub">Canales, inteligencia artificial, automatización, aplicaciones y conectores, en un solo lugar.</span></div>
       <span class="spacer"></span><div class="hub-sum"><b>${conn}</b> de ${total} activas</div></div>
-    ${groups.map(([t, d, tiles]) => `<section class="hub-g"><div class="hub-gh"><h2>${t}</h2><span>${d}</span></div><div class="itiles">${tiles.map(tile).join("")}</div></section>`).join("")}
+    ${groups.map(([t, d, tiles]) => `<section class="hub-g"><div class="hub-gh"><h2>${t}</h2><span>${d}</span></div><div class="itiles">${tiles.filter(x => !(dcdMode() && /^app-(shopify|mastershop|siigo)$/.test(x.id || ""))).map(tile).join("")}</div></section>`).join("")}
     ${adm ? "" : '<p class="muted" style="font-size:12.5px">Solo la administradora puede cambiar las integraciones.</p>'}</div>`;
   $$("[data-anchor]", el).forEach(a => a.onclick = () => { S.chAnchor = a.dataset.anchor; });
 }
@@ -945,7 +950,7 @@ function viewApps(el) {
   const head = (k, name, sub, on) => `<div class="chcard-h"><span class="itile-ic sm" style="--ic:${APP_COLORS[k]}">${APP_ICONS[k]}</span><div><b>${name}</b><small>${sub}</small></div><span class="pill ${on ? "green" : ""}">${on ? "Conectado" : "Sin conectar"}</span></div>`;
   el.innerHTML = `<div class="page">${crumb("Aplicaciones")}<div class="page-head"><div><h1>Aplicaciones</h1><span class="sub">Tu tienda en línea, tu facturación y la voz de tu agente, unidas a House Chat.</span></div></div>
     <div class="chgrid apps">
-    <section class="chcard" id="app-shopify">${head("shopify", "Shopify", "Pedidos, clientes, carritos abandonados y productos", sh.on)}
+    <section class="chcard" id="app-shopify" ${dcdMode() ? 'style="display:none"' : ""}>${head("shopify", "Shopify", "Pedidos, clientes, carritos abandonados y productos", sh.on)}
       ${sh.on ? `<div class="app-k"><div><b>${sh.orders || 0}</b>pedidos recibidos</div><div><b>${sh.products || 0}</b>productos importados</div><div><b>${sh.lastAt ? ago(sh.lastAt) : "—"}</b>último pedido</div></div>
         <div class="chrow"><span>Tienda: <b>${esc(sh.shop)}</b></span><span class="spacer"></span>${adm ? `<button class="btn" type="button" id="shImp">Importar productos</button><button class="btn" type="button" id="shPromos" title="${sh.hasToken ? "Trae los descuentos automáticos y códigos de Shopify a Promociones" : "Necesita el acceso de Admin (Client ID y Client secret)"}">Leer descuentos ahora</button>` : ""}</div>
         ${sh.hasToken ? `<p class="muted" style="margin:6px 0 0;font-size:12.5px">${sh.promosAt ? `${sh.promos || 0} descuentos de Shopify en Promociones · leídos ${ago(sh.promosAt)} · se actualizan solos cada 3 horas` : "Los descuentos se leen solos cada 3 horas"}</p>`
@@ -966,7 +971,7 @@ function viewApps(el) {
           <details class="full"><summary class="muted" style="font-size:12.5px;cursor:pointer">¿Tienes un token de Admin antiguo (shpat_…)?</summary><input class="in" id="sht" style="margin-top:6px" placeholder="shpat_…" autocomplete="off"></details></div>
           <div class="chrow"><button class="btn primary">${sh.on ? "Guardar cambios" : "Conectar Shopify"}</button>${sh.on ? '<span class="spacer"></span><button class="btn danger" type="button" data-appoff="shopify">Desconectar</button>' : ""}</div></form></details>` : ""}
     </section>
-    <section class="chcard" id="app-siigo">${head("siigo", "Siigo", "Facturación electrónica y clientes", sg.on)}
+    <section class="chcard" id="app-siigo" ${dcdMode() ? 'style="display:none"' : ""}>${head("siigo", "Siigo", "Facturación electrónica y clientes", sg.on)}
       ${sg.on ? `<p>Usuario de la API: <b>${esc(sg.user)}</b>. En cada pedido verás el botón <b>Facturar en Siigo</b>.</p>` : ""}
       <ul class="app-what"><li>Desde un <b>pedido</b> creas la <b>factura en Siigo</b> con un clic: se crea el cliente si no existe y se usa la referencia de cada producto.</li>
         <li>El número de la factura queda guardado en el pedido.</li><li>Para facturar, el contacto debe tener <b>tipo y número de documento</b> (cédula o NIT) en su ficha.</li></ul>
@@ -989,7 +994,7 @@ function viewApps(el) {
           <label class="switch sm"><input type="checkbox" id="sgdian" ${sg.sendDian ? "checked" : ""}> <span>Enviar la factura a la DIAN y al correo del cliente al crearla</span></label>
           <div class="chrow"><button class="btn primary">${sg.on ? "Guardar y probar" : "Conectar Siigo"}</button>${sg.on ? '<span class="spacer"></span><button class="btn danger" type="button" data-appoff="siigo">Desconectar</button>' : ""}</div></form></details>` : ""}
     </section>
-    <section class="chcard" id="app-mastershop">${head("mastershop", "Mastershop", "Dropshipping y logística", ms.on && sh.on)}
+    <section class="chcard" id="app-mastershop" ${dcdMode() ? 'style="display:none"' : ""}>${head("mastershop", "Mastershop", "Dropshipping y logística", ms.on && sh.on)}
       <p>Mastershop no publica una API abierta: sincroniza sus pedidos con tu tienda <b>Shopify</b>, y por ahí llegan a House Chat.</p>
       <ul class="app-what"><li>Conecta <b>Shopify</b> arriba y activa aquí Mastershop.</li><li>Los pedidos que Mastershop crea o actualiza en Shopify llegan a <b>Pedidos</b> con su cliente, y aparecen marcados como de Shopify.</li>
         <li>¿Vendes con Mastershop sin Shopify? Pide a Mastershop un webhook de pedidos y conéctalo a la <a href="#conectores">API de House Chat</a> (por ejemplo, con Zapier o Make).</li></ul>
@@ -1264,10 +1269,25 @@ function openKb(id) {
   };
   m.showModal();
 }
+// Igual que DCD_DEFAULT en functions/asesora.js: instrucciones base del modo Días con Dios
+const DCD_DEFAULT = `Días con Dios es una comunidad que acompaña a las personas a leer la Biblia completa y crecer en su relación con Dios. La guían Vale y Juli.
+
+Plan de lectura bíblica gratis: https://claude.ai/artifact/4LE8bUeRjZw2KNdqJt1uGm
+- Recorre toda la Biblia en 13 etapas, empezando por el Evangelio de Juan.
+- Se leen 3 capítulos al día y un salmo o un proverbio. Toma unos 11 meses.
+- Cada capítulo se marca en el checklist al terminarlo. Hay que abrirlo siempre desde el mismo celular y el mismo navegador para no perder el avance.
+- Si un día se atrasa, no pasa nada: sigue desde donde iba, sin saltarse capítulos.
+
+Qué hacer:
+- A quien llega por primera vez: dale la bienvenida a la comunidad y envíale el enlace del plan con las recomendaciones.
+- Anima a quien va avanzando y a quien se atrasó, sin regañar.
+- Si comparte una petición de oración, recíbela con cariño, dile que Vale y Juli están orando por él o ella, y guárdala en la ficha como nota.
+- Preguntas sobre la Biblia: responde con sencillez y respeto, sin entrar en debates de doctrina; si es algo profundo, dile que Vale y Juli le responden.`;
+const dcdName = () => ((S.ai || {}).dcd || {}).name || "Vale y Juli · asistente";
 function viewAsesora(el) {
   const a = S.ai || {}, adm = isAdmin(), dis = adm ? "" : "disabled";
   const TABS = [["agente", "Agente"], ["pagos", "Medios de pago"], ["politicas", "Políticas de la tienda"], ["sedes", "Sedes"], ["empresa", "Datos de la empresa"], ["comprobantes", "Comprobantes de pago"], ["voz", "Voz de la tienda"]];
-  const SECS = [["agente", "Tu agente"], ["atencion", "Atención y seguimiento"], ["entrega", "Entrega"], ["descuentos", "Descuentos y margen"], ["permisos", "Permisos de contacto"], ["prueba", "Números de prueba"]];
+  const SECS = [["agente", "Tu agente"], ["dcd", "Días con Dios"], ["atencion", "Atención y seguimiento"], ["entrega", "Entrega"], ["descuentos", "Descuentos y margen"], ["permisos", "Permisos de contacto"], ["prueba", "Números de prueba"]];
   const tab = S.cfgTab || "agente", sec = S.cfgSec || "agente";
   const save = (patch, msg = "Guardado") => fb.set("settings/asesora", { ...patch, empresa: EMPRESA, ...stamp() }).then(() => toast(msg)).catch(er => toast("No se pudo guardar: " + errMsg(er)));
   const card = (t, sub, body, btn = true) => `<form class="card cfg-card" id="cfgf"><h2>${t}</h2><p class="muted cfg-sub">${sub}</p>${body}${adm && btn ? '<div class="chrow" style="margin-top:16px"><button class="btn primary">Guardar</button></div>' : ""}${adm ? "" : '<p class="muted">Solo la administradora puede cambiar esta configuración.</p>'}</form>`;
@@ -1285,6 +1305,17 @@ function viewAsesora(el) {
           `<textarea class="in cfg-big" id="ain" rows="14" ${dis} placeholder="Cómo se vende en Casa Dorada: primero entiendo qué necesita la persona…">${esc(a.instructions || "")}</textarea>`, true)}
         ${field("amd", "Modelo de IA", "", `<select class="in" id="amd" ${dis}>${[["haiku", "Haiku 5.5 · rápido y económico (recomendado)"], ["sonnet", "Sonnet 5.5 · más inteligente"], ["opus", "Opus 5.5 · el más inteligente"]].map(([k, l]) => `<option value="${k}" ${(a.model || "haiku") === k ? "selected" : ""}>${l}</option>`).join("")}</select>`)}`);
       onSave = () => save({ enabled: $("#aen").checked, name: $("#anm").value.trim() || "Sofía", tone: $("#aton").value.trim(), instructions: $("#ain").value.trim(), model: $("#amd").value });
+    } else if (sec === "dcd") {
+      const d = a.dcd || {}, mode = a.mode === "dcd" ? "dcd" : "cd";
+      panel = card("Días con Dios", "Dos formas de hablar del agente: la de Casa Dorada (ventas) y la de Días con Dios (la comunidad de lectura bíblica).",
+        `<label class="lb">Modo del CRM</label>
+        <label class="switch" style="margin:6px 0"><input type="radio" name="amode" value="cd" ${mode === "cd" ? "checked" : ""} ${dis}> <span><b>Casa Dorada</b>: ${esc(a.name || "Sofía")} vende con el catálogo. A los contactos con la etiqueta o el embudo <b>Días con Dios</b> les habla en modo Días con Dios.</span></label>
+        <label class="switch" style="margin:6px 0 14px"><input type="radio" name="amode" value="dcd" ${mode === "dcd" ? "checked" : ""} ${dis}> <span><b>Días con Dios</b>: el agente le habla a todos en modo Días con Dios y se ocultan Shopify, productos, promociones, cotizaciones, pedidos y todo lo de ventas. Nada se borra: al volver a Casa Dorada todo reaparece.</span></label>
+        ${field("dnm", "Nombre del agente en Días con Dios", "Cómo se presenta en WhatsApp.", `<input class="in" id="dnm" value="${esc(d.name || "Vale y Juli · asistente")}" ${dis}>`)}
+        ${field("din", "Instrucciones de Días con Dios", "Qué es la comunidad, el enlace del plan y cómo acompañar. No vende ni habla de productos. Pasa a una persona los temas personales delicados.",
+          `<textarea class="in cfg-big" id="din" rows="16" ${dis}>${esc(d.instructions || DCD_DEFAULT)}</textarea>`, true)}`);
+      onSave = () => save({ mode: ($("[name=amode]:checked", el) || {}).value === "dcd" ? "dcd" : "cd", dcd: { name: $("#dnm").value.trim() || "Vale y Juli · asistente", instructions: $("#din").value.trim() } },
+        ($("[name=amode]:checked", el) || {}).value === "dcd" ? "Modo Días con Dios activado" : "Guardado");
     } else if (sec === "atencion") {
       panel = card("Atención y seguimiento", "Cuándo responde el agente, cuándo se aparta y qué hace solo.",
         `${field("aph", "Se pausa en un chat cuando una persona del equipo escribe, durante (horas)", "", `<input class="in tabnum" id="aph" type="number" min="1" max="168" value="${a.pauseHours || 12}" ${dis} style="max-width:140px">`)}
