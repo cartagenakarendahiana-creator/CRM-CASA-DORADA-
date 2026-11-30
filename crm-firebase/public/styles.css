@@ -1295,3 +1295,18 @@ h2.sec-t+.chgrid,.wapanel+h2.sec-t{margin-top:26px}
 @media (max-width:820px){.cfg-layout{grid-template-columns:1fr}.cfg-side{position:static;display:flex;overflow-x:auto;gap:4px}.cfg-side button{white-space:nowrap}}
 /* Medios de pago */
 .pay-c{padding:12px 14px}.pay-h{display:flex;gap:10px;align-items:center;margin-bottom:8px;flex-wrap:wrap}.pay-add{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:14px 0}
+
+/* =====================================================================
+   Modo Días con Dios: el acento del CRM toma el color de la comunidad (--dcd lo pone app.js)
+   ===================================================================== */
+:root[data-mode="dcd"]{
+  --green:var(--dcd);--green-soft:color-mix(in srgb,var(--dcd) 13%,#fff);--chat-out:color-mix(in srgb,var(--dcd) 13%,#fff);
+  --mint:color-mix(in srgb,var(--dcd) 80%,#fff);--mint-2:var(--dcd);--accent:var(--dcd);--accent-ink:#fff;--accent-soft:color-mix(in srgb,var(--dcd) 11%,#fff);
+  --side:color-mix(in srgb,var(--dcd) 7%,#fbfaf7);
+}
+@media (prefers-color-scheme: dark){:root[data-mode="dcd"]{
+  --green:color-mix(in srgb,var(--dcd) 65%,#fff);--green-soft:color-mix(in srgb,var(--dcd) 28%,#1a1d20);--chat-out:color-mix(in srgb,var(--dcd) 30%,#1a1d20);
+  --mint:color-mix(in srgb,var(--dcd) 70%,#fff);--mint-2:color-mix(in srgb,var(--dcd) 60%,#fff);--accent:color-mix(in srgb,var(--dcd) 55%,#fff);--accent-ink:#120f2a;--accent-soft:color-mix(in srgb,var(--dcd) 25%,#1a1d20);
+  --side:color-mix(in srgb,var(--dcd) 12%,#16181b);
+}}
+:root[data-mode="dcd"] .brand-logo{object-fit:cover;background:#fff}

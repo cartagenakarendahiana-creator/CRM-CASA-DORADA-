@@ -20,4 +20,20 @@ const isComunidad = (contact, pipes) => {
   const p = (pipes || []).find(x => x && x.id === c.pipeline);
   return !!(p && re.test(norm(p.name)));
 };
-module.exports = { findPipe, isHotel, movePatch, norm, isComunidad };
+// En modo Días con Dios (settings/asesora.mode = "dcd"), los contactos nuevos entran a la comunidad:
+// etiqueta "Días con Dios" y, si existe, el embudo con ese nombre. Se guarda 1 minuto en memoria para no leer en cada mensaje.
+let dcdCache = { at: 0, patch: null };
+async function dcdNewPatch(db) {
+  if (Date.now() - dcdCache.at < 60000) return dcdCache.patch;
+  let patch = null;
+  try {
+    const [a, p] = await Promise.all([db.doc("settings/asesora").get(), db.doc("settings/pipelines").get()]);
+    if (a.exists && a.get("mode") === "dcd") {
+      const pipe = ((p.exists && p.get("list")) || []).find(x => x && /dias con dios/.test(norm(x.name)));
+      patch = { tags: ["Días con Dios"], ...(pipe ? { pipeline: pipe.id, stage: (pipe.stages || ["Nuevo"])[0] } : {}) };
+    }
+  } catch (e) { console.error("modo días con dios", e.message); }
+  dcdCache = { at: Date.now(), patch };
+  return patch;
+}
+module.exports = { findPipe, isHotel, movePatch, norm, isComunidad, dcdNewPatch };
