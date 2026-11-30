@@ -1295,3 +1295,31 @@ h2.sec-t+.chgrid,.wapanel+h2.sec-t{margin-top:26px}
 @media (max-width:820px){.cfg-layout{grid-template-columns:1fr}.cfg-side{position:static;display:flex;overflow-x:auto;gap:4px}.cfg-side button{white-space:nowrap}}
 /* Medios de pago */
 .pay-c{padding:12px 14px}.pay-h{display:flex;gap:10px;align-items:center;margin-bottom:8px;flex-wrap:wrap}.pay-add{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:14px 0}
+
+/* =====================================================================
+   Modo Días con Dios: el acento del CRM toma el color de la comunidad (--dcd lo pone app.js)
+   ===================================================================== */
+:root[data-mode="dcd"]{
+  --green:var(--dcd);--green-soft:color-mix(in srgb,var(--dcd) 13%,#fff);--chat-out:color-mix(in srgb,var(--dcd) 13%,#fff);
+  --mint:color-mix(in srgb,var(--dcd) 80%,#fff);--mint-2:var(--dcd);--accent:var(--dcd);--accent-ink:#fff;--accent-soft:color-mix(in srgb,var(--dcd) 11%,#fff);
+  --side:color-mix(in srgb,var(--dcd) 7%,#fbfaf7);
+}
+@media (prefers-color-scheme: dark){:root[data-mode="dcd"]{
+  --green:color-mix(in srgb,var(--dcd) 65%,#fff);--green-soft:color-mix(in srgb,var(--dcd) 28%,#1a1d20);--chat-out:color-mix(in srgb,var(--dcd) 30%,#1a1d20);
+  --mint:color-mix(in srgb,var(--dcd) 70%,#fff);--mint-2:color-mix(in srgb,var(--dcd) 60%,#fff);--accent:color-mix(in srgb,var(--dcd) 55%,#fff);--accent-ink:#120f2a;--accent-soft:color-mix(in srgb,var(--dcd) 25%,#1a1d20);
+  --side:color-mix(in srgb,var(--dcd) 12%,#16181b);
+}}
+:root[data-mode="dcd"] .brand-logo{object-fit:cover;background:#fff}
+/* Días con Dios: barra lateral negra con el logo dorado, como su marca */
+:root[data-mode="dcd"]{--side:#151515;--side-ink:#d9d2c5;--side-hi:#f3ead8}
+:root[data-mode="dcd"] .side{border-right-color:#262626}
+:root[data-mode="dcd"] .nav button:hover{background:rgba(255,255,255,.06)}
+:root[data-mode="dcd"] .nav button.on{background:#262320;color:#d8b073;box-shadow:0 0 0 1px #3a332a}
+:root[data-mode="dcd"] .nav h4,:root[data-mode="dcd"] .side-user small,:root[data-mode="dcd"] .nav h4 .grp{color:#968d7e}
+:root[data-mode="dcd"] .side-search{background:#1f1f1f;border-color:#2e2e2e;color:#d9d2c5}
+:root[data-mode="dcd"] .side .iconbtn{color:#d9d2c5}
+.dcd-word{flex-direction:column;align-items:flex-start;gap:2px}
+.dcd-word img{height:34px;width:auto;max-width:100%}
+.dcd-word small{color:#968d7e;font-size:11px;letter-spacing:.04em;padding-left:4px}
+.dcd-word-sm{height:24px;width:auto}
+:root[data-mode="dcd"] .side-user b{color:#f3ead8}

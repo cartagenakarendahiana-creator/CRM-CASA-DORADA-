@@ -133,6 +133,7 @@ async function saveInbound(m, profileName, line) {
   const pid = phoneId(m.from), cid = "wa_" + pid;
   const lineCfg = line ? (await waLines()).find(l => String(l.id) === String(line)) : null;
   const dest = (await chSettings()).waPipeline; // embudo al que entran los contactos nuevos de WhatsApp
+  const dcdNew = await require("./embudos").dcdNewPatch(db); // modo Días con Dios: los nuevos entran a la comunidad
   const ts = Number(m.timestamp) * 1000 || Date.now();
   const text = textOf(m);
   const cref = db.doc("contacts/" + cid);
@@ -147,7 +148,7 @@ async function saveInbound(m, profileName, line) {
     if (line) patch.waLine = String(line);
     if (!snap.exists) Object.assign(patch, { name: profileName || "", segment: "WhatsApp", type: "Prospecto", stage: "Nuevo",
       createdAt: ts, stageAt: ts, source: "WhatsApp" + (lineCfg && lineCfg.name ? " · " + lineCfg.name : ""), owner: (lineCfg && lineCfg.owner) || "" },
-      dest && dest !== "ventas" ? { pipeline: dest } : {});
+      dest && dest !== "ventas" ? { pipeline: dest } : {}, dcdNew || {});
     else if (!snap.get("name") && profileName) patch.name = profileName;
     if (reaction && snap.exists) ["lastInboundAt", "lastMessage", "lastMessageDir", "unread"].forEach(k => delete patch[k]);
     Object.assign(patch, ADS.contactPatch(ad, snap.exists && snap.get("ad")));
