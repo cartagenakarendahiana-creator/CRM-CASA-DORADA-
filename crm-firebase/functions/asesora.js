@@ -505,6 +505,7 @@ async function handleInbound({ db, admin, cid, mid, apiKey, send, loadMedia, quo
     db.doc("settings/pipelines").get().catch(() => null),
   ]);
   const pipesList = (pps && pps.exists && (pps.data() || {}).list) || [];
+  if (EMB.isComunidad(contact, pipesList)) return "dias-con-dios";
   // Lo que el equipo marcó con 👎: la asesora lo lee para no repetir esos errores
   const badText = ratingsText(rts.docs.map(d => d.data()));
   // Promociones que aplican a este cliente: sin las internas, las "bajo demanda" solo si escribió el código, las de clientes solo si ya compró

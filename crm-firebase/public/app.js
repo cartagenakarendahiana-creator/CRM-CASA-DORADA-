@@ -390,6 +390,7 @@ const aiName = () => (S.ai && S.ai.name) || "Sofía";
 const isAiName = n => / · IA$/.test(n || "");
 function aiState(c) {
   if (!S.ai || !S.ai.enabled) return { on: false, txt: "Asesora virtual apagada", cls: "" };
+  if ((c.tags || []).some(t => /dias con dios/.test(norm(t))) || /dias con dios/.test(norm(pipeOf(c).name))) return { on: false, txt: `${aiName()} no responde a Días con Dios`, cls: "amber" };
   if (c.aiOff) return { on: false, txt: `${aiName()} en pausa en este chat`, cls: "amber" };
   if (c.aiHandoff) return { on: false, txt: `${aiName()} pasó el chat a una persona · ${c.aiHandoff.reason || ""}`, cls: "red" };
   if ((c.aiPausedUntil || 0) > Date.now()) return { on: false, txt: `${aiName()} en pausa hasta ${whenLabel(c.aiPausedUntil)} porque escribió una persona`, cls: "amber" };

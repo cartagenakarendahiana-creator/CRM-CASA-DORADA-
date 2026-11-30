@@ -12,4 +12,12 @@ function movePatch(contact, pipe) {
   const stage = (pipe.stages || []).includes(contact.stage) ? contact.stage : (pipe.stages || ["Nuevo"])[0];
   return { pipeline: pipe.id, stage, stageAt: Date.now() };
 }
-module.exports = { findPipe, isHotel, movePatch, norm };
+// Días con Dios (la comunidad del jefe) comparte el número de WhatsApp: la asesora de ventas no responde a sus miembros.
+// Se reconoce por la etiqueta "Días con Dios" o por estar en un embudo con ese nombre.
+const isComunidad = (contact, pipes) => {
+  const c = contact || {}, re = /dias con dios/;
+  if ((c.tags || []).some(t => re.test(norm(t)))) return true;
+  const p = (pipes || []).find(x => x && x.id === c.pipeline);
+  return !!(p && re.test(norm(p.name)));
+};
+module.exports = { findPipe, isHotel, movePatch, norm, isComunidad };
