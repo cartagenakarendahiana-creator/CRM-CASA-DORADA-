@@ -65,6 +65,56 @@ const TOOLS = [
   { name: "buscar_conocimiento", description: "Busca en la base de conocimiento de la empresa (políticas, envíos, garantías, cuidados de productos, preguntas frecuentes). Úsala antes de responder algo que no esté en el catálogo.",
     input_schema: obj({ consulta: { type: "string", description: "Tema a buscar, ej. 'garantía' o 'envíos a Cali'" } }, ["consulta"]) },
 ].map(t => ({ ...t, strict: true }));
+// Modo Días con Dios: la comunidad del jefe (lectura bíblica). Sin catálogo, cotizaciones, pagos ni fotos de productos.
+const DCD_HANDOFF = ["Tema personal o de oración", "Pide una persona"];
+const DCD_TOOLS = [
+  { name: "actualizar_ficha", description: "Guarda en la ficha de la persona los datos que te dio en la conversación. Envía solo los campos que conoces con certeza.",
+    input_schema: obj({
+      nombre: { type: "string", description: "Nombre de la persona" },
+      ciudad: { type: "string" },
+      correo: { type: "string" },
+      nota: { type: "string", description: "Dato útil para Vale y Juli: en qué va del plan, una petición de oración, algo que contó" },
+    }, []) },
+  { name: "agendar_seguimiento", description: "Programa un recordatorio para el equipo con esta persona (aparece en Hoy y en Agenda). Úsala cuando pida que le escriban otro día o cuando convenga preguntarle cómo va con la lectura.",
+    input_schema: obj({ fecha: { type: "string", description: "Fecha AAAA-MM-DD" }, accion: { type: "string", description: "Qué hay que hacer, ej. 'Preguntarle cómo va con el plan'" } }, ["fecha", "accion"]) },
+  { name: "pasar_a_humano", description: "Pasa la conversación a Vale y Juli y deja de responder en este chat. Úsala cuando la persona cuente una situación personal difícil, pida oración por algo delicado o pida hablar con una persona.",
+    input_schema: obj({ motivo: { type: "string", enum: DCD_HANDOFF },
+      resumen: { type: "string", description: "Resumen para Vale y Juli: qué le pasa a la persona y qué necesita" } }, ["motivo", "resumen"]) },
+].map(t => ({ ...t, strict: true }));
+const DCD_DEFAULT = `Días con Dios es una comunidad que acompaña a las personas a leer la Biblia completa y crecer en su relación con Dios. La guían Vale y Juli.
+
+Plan de lectura bíblica gratis: https://claude.ai/artifact/4LE8bUeRjZw2KNdqJt1uGm
+- Recorre toda la Biblia en 13 etapas, empezando por el Evangelio de Juan.
+- Se leen 3 capítulos al día y un salmo o un proverbio. Toma unos 11 meses.
+- Cada capítulo se marca en el checklist al terminarlo. Hay que abrirlo siempre desde el mismo celular y el mismo navegador para no perder el avance.
+- Si un día se atrasa, no pasa nada: sigue desde donde iba, sin saltarse capítulos.
+
+Qué hacer:
+- A quien llega por primera vez: dale la bienvenida a la comunidad y envíale el enlace del plan con las recomendaciones.
+- Anima a quien va avanzando y a quien se atrasó, sin regañar.
+- Si comparte una petición de oración, recíbela con cariño, dile que Vale y Juli están orando por él o ella, y guárdala en la ficha como nota.
+- Preguntas sobre la Biblia: responde con sencillez y respeto, sin entrar en debates de doctrina; si es algo profundo, dile que Vale y Juli le responden.`;
+function dcdPrompt(cfg) {
+  const d = cfg.dcd || {}, name = d.name || "Vale y Juli · asistente";
+  return `Eres ${name}, la asistente virtual de Días con Dios. Atiendes chats de WhatsApp, Instagram, Messenger, Telegram y el chat de la página web. Escribes en español de Colombia, con calidez, cercanía y fe, en mensajes cortos como una persona por chat (máximo 1 o 2 emojis).
+Estilo: párrafos de 1 o 2 líneas separados por una línea en blanco; *negrita* de WhatsApp para lo importante; si enumeras, una idea por línea con "✅ ". Máximo unas 80 palabras. Cierra con una pregunta corta cuando ayude a seguir la conversación. Si te preguntan, dices con naturalidad que eres la asistente virtual y que Vale y Juli están detrás.
+En el primer mensaje de la conversación saluda y preséntate en una línea ("¡Hola! Soy ${name}, de Días con Dios 🙌").
+
+Reglas:
+- Solo hablas de Días con Dios, el plan de lectura, la Biblia, la oración y la vida de fe. No vendes nada ni hablas de productos, precios, tiendas ni de otras empresas. Si te preguntan por algo así, di con amabilidad que aquí solo atiendes lo de Días con Dios.
+- Nunca inventes enlaces, fechas, eventos ni datos que no estén en las instrucciones. Si no sabes algo, dile que lo confirmas con Vale y Juli, guárdalo con actualizar_ficha (nota) y agenda la respuesta con agendar_seguimiento.
+- Guarda con actualizar_ficha lo que aprendas (nombre, ciudad, en qué va del plan, peticiones de oración como nota).
+- Pasa a Vale y Juli (pasar_a_humano) si la persona cuenta una situación personal difícil (duelo, crisis, enfermedad, problemas graves) o pide hablar con una persona. Si alguien menciona hacerse daño o estar en peligro, responde con mucho cariño, anímale a buscar ayuda inmediata con alguien cercano o a la línea de emergencias 123, y pasa el chat de inmediato.
+- Las notas de voz te llegan transcritas: respóndelas como si hubiera escrito. Puedes ver las fotos que te mandan.
+
+Tu respuesta final (el texto fuera de las herramientas) se envía tal cual por el mismo chat: escribe solo el mensaje, sin explicaciones internas. Si no hace falta responder nada (por ejemplo, solo dijo "amén" o "gracias" después de despedirse), responde exactamente: [SIN RESPUESTA]
+Los mensajes del equipo humano en el historial también son de tu lado de la conversación; sé coherente con ellos.
+
+Instrucciones de Días con Dios:
+${(d.instructions || DCD_DEFAULT).trim()}`;
+}
+// ¿Esta conversación va en modo Días con Dios? (interruptor general o el contacto es de la comunidad)
+const isDcd = (cfg, contact, pipes) => cfg.mode === "dcd" || EMB.isComunidad(contact, pipes);
 const KB_INLINE = 12000; // si la base de conocimiento es corta, va completa en las instrucciones
 
 function kbText(kb = []) {
@@ -204,7 +254,7 @@ function autoPhotos({ text, found, queued = [], sentAt = {}, now = Date.now(), m
   return (named.length ? named : withImg).filter(fresh).filter(p => !seen.has(p.image) && seen.add(p.image)).slice(0, Math.max(0, max - queued.length));
 }
 
-function makeTools({ db, admin, cref, contact, products, aiName, kb = [], promos = [], quoteAuto = false, priceList = null, crossText = "", notify = null, pipesList = [] }) {
+function makeTools({ db, admin, cref, contact, products, aiName, kb = [], promos = [], quoteAuto = false, priceList = null, crossText = "", notify = null, pipesList = [], dcd = false }) {
   // Solo lo que hay en stock (available=false: agotado en Shopify). Lo agotado solo sirve para decir que está agotado.
   const active = products.filter(p => p.active !== false && p.available !== false);
   const soldOut = products.filter(p => p.active !== false && p.available === false);
@@ -365,16 +415,17 @@ function makeTools({ db, admin, cref, contact, products, aiName, kb = [], promos
       return { ok: true, aviso: "Dile al cliente que recibiste el comprobante y que el equipo lo verifica y le confirma en breve. No digas que el pago ya entró." };
     },
     async pasar_a_humano({ motivo, resumen }) {
-      if (!HANDOFF_REASONS.includes(motivo)) return { error: "Esto lo resuelves tú: solo se pasa a una persona para cerrar la venta (pago, envío, confirmar el pedido) o si el cliente pide una persona. Ayúdale con las promociones, la información del catálogo y la base de conocimiento, y si hace falta anota y agenda un seguimiento." };
+      if (dcd ? !DCD_HANDOFF.includes(motivo) : !HANDOFF_REASONS.includes(motivo)) return dcd ? { error: "Motivo no válido: usa uno de " + DCD_HANDOFF.join(" o ") + "." } : { error: "Esto lo resuelves tú: solo se pasa a una persona para cerrar la venta (pago, envío, confirmar el pedido) o si el cliente pide una persona. Ayúdale con las promociones, la información del catálogo y la base de conocimiento, y si hace falta anota y agenda un seguimiento." };
       const at = Date.now();
       // aiClosedAt: la asesora llevó la conversación hasta el cierre de la venta (para el reporte de anuncios)
       await cref.set({ aiHandoff: { reason: String(motivo || "Otro"), summary: String(resumen || "").slice(0, 1000), at }, ...(motivo === "Cerrar pedido" ? { aiClosedAt: at } : {}), updatedAt: at, updatedBy: aiName }, { merge: true });
       done.push(`pasó el chat a una persona (${motivo}): ${resumen}`);
       return { ok: true, aviso: motivo === "Cerrar pedido" ? "Listo. Dile que una asesora del equipo le escribe en breve para finalizar su compra. Ya no responderás más en este chat."
+        : dcd ? "Listo. Dile con cariño que Vale y Juli le escriben en breve. Ya no responderás más en este chat."
         : "Listo. Dile que una asesora del equipo le escribe en breve. Ya no responderás más en este chat." };
     },
   };
-  return { run, done, photos, docs, catalog, found, kb, promos, saleText, crossText, priceList, pipesList, badText: "", quoteAuto, quoteTried, captionFor, cardText };
+  return { dcd, run, done, photos, docs, catalog, found, kb, promos, saleText, crossText, priceList, pipesList, badText: "", quoteAuto, quoteTried, captionFor, cardText };
 }
 
 // ¿El contacto es de la línea hotelera? (está en ese embudo, en el segmento Hoteles o su empresa es un hospedaje)
@@ -412,18 +463,21 @@ async function think({ apiKey, cfg, contact, history, tools }) {
   const client = new Anthropic({ apiKey });
   const messages = toMessages(history);
   if (!messages.length || messages[messages.length - 1].role !== "user") return { text: "" };
-  const system = [
+  const system = tools.dcd ? [
+    { type: "text", text: dcdPrompt(cfg), cache_control: { type: "ephemeral" } },
+    { type: "text", text: contactText(contact).replace(/el cliente/gi, "la persona").replace(/ \(si quiere comprar[^)]*\)/, "") },
+  ] : [
     { type: "text", text: systemPrompt(cfg, tools.kb), cache_control: { type: "ephemeral" } },
     { type: "text", text: contactText(contact) + "\n\n" + PROMOS.promosText(tools.promos || []) + (tools.saleText ? "\n\n" + tools.saleText : "") + (tools.crossText ? "\n\n" + tools.crossText : "") + (tools.badText ? "\n\n" + tools.badText : "")
       + (hotelLine(contact, tools.pipesList || []) ? "\n\nEste cliente es de la LÍNEA HOTELERA (hotel, hostal u hospedaje): atiéndelo como cliente empresarial. Pregunta lo necesario para cotizar por volumen (nombre del hotel, ciudad, número de habitaciones o cantidades, medidas de cama, colores o si quiere bordado del logo) y prepárale una cotización formal. Usa trato profesional y cercano." : "")
       + (tools.priceList ? `\n\nEste cliente tiene la lista de precios «${tools.priceList.name}»: al cotizar, crear_cotizacion ya aplica sus precios.${tools.priceList.minOrder ? ` Pedido mínimo de la lista: ${money(tools.priceList.minOrder)}.` : ""}` : "") },
   ];
-  const wantsQuote = tools.quoteAuto && quoteAsked(history);
+  const wantsQuote = !tools.dcd && tools.quoteAuto && quoteAsked(history);
   if (wantsQuote) system[1].text += "\n\nEl cliente acaba de pedir una cotización: créala en esta respuesta con crear_cotizacion.";
   let nudged = false;
   for (let round = 0; round < MAX_ROUNDS; round++) {
     const key = MODELS[cfg.model] ? cfg.model : DEFAULT_MODEL;
-    const params = { model: MODELS[key], max_tokens: 8000, system, messages, tools: TOOLS, output_config: { effort: "medium" } };
+    const params = { model: MODELS[key], max_tokens: 8000, system, messages, tools: tools.dcd ? DCD_TOOLS : TOOLS, output_config: { effort: "medium" } };
     // Haiku 5.5 no tiene modelo de respaldo; en Sonnet y Opus, si declina por seguridad, la API reintenta con el respaldo recomendado
     const r = key === "haiku" ? await client.messages.create(params)
       : await client.beta.messages.create({ ...params, betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" });
@@ -505,6 +559,7 @@ async function handleInbound({ db, admin, cid, mid, apiKey, send, loadMedia, quo
     db.doc("settings/pipelines").get().catch(() => null),
   ]);
   const pipesList = (pps && pps.exists && (pps.data() || {}).list) || [];
+  const dcd = isDcd(cfg, contact, pipesList);
   // Lo que el equipo marcó con 👎: la asesora lo lee para no repetir esos errores
   const badText = ratingsText(rts.docs.map(d => d.data()));
   // Promociones que aplican a este cliente: sin las internas, las "bajo demanda" solo si escribió el código, las de clientes solo si ya compró
@@ -520,8 +575,8 @@ async function handleInbound({ db, admin, cid, mid, apiKey, send, loadMedia, quo
     catch (e) { console.error("foto del cliente", e.message); }
   }
   const products = STOCK.applyStock(ps.docs.map(d => ({ id: d.id, ...d.data() })), cfg); // todo lo activo, disponible (salvo que se apague)
-  const aiName = (cfg.name || "Sofía") + " · IA";
-  const tools = makeTools({ db, admin, cref, contact, products, aiName, kb, promos, priceList, crossText, notify: notify && (proof => notify(cid, contact, proof)), pipesList, quoteAuto: cfg.quoteAuto !== false && !!quoteLink });
+  const aiName = (dcd ? (cfg.dcd || {}).name || "Vale y Juli · asistente" : cfg.name || "Sofía") + " · IA";
+  const tools = makeTools({ db, admin, cref, contact, products, aiName, kb, promos, priceList, crossText, notify: notify && (proof => notify(cid, contact, proof)), pipesList, dcd, quoteAuto: !dcd && cfg.quoteAuto !== false && !!quoteLink });
 
   tools.badText = badText;
   let res;
@@ -542,7 +597,7 @@ async function handleInbound({ db, admin, cid, mid, apiKey, send, loadMedia, quo
     const fresh = (await cref.get()).data();
     if ((fresh.aiPausedUntil || 0) > Date.now() || fresh.aiOff || (fresh.lastInboundAt || 0) > ts) return "cancelado";
     // Cada vez que habla de productos, la foto con el precio va sola (además de las que pidió con enviar_foto_producto)
-    const auto = hasText && !cat && !tools.docs.length && !tools.done.some(d => /pasó el chat/.test(d)) ? autoPhotos({ text, found: tools.found, queued: tools.photos, sentAt: fresh.aiPhotos || {}, asked: lastAsk(history) }) : [];
+    const auto = !tools.dcd && hasText && !cat && !tools.docs.length && !tools.done.some(d => /pasó el chat/.test(d)) ? autoPhotos({ text, found: tools.found, queued: tools.photos, sentAt: fresh.aiPhotos || {}, asked: lastAsk(history) }) : [];
     // Catálogo por medida: la respuesta y luego el catálogo en PDF con fotos y precios.
     // Si el PDF no se puede generar, en su lugar va una foto por producto con su ficha corta (nunca una lista larga).
     let catDoc = null;
@@ -596,7 +651,7 @@ async function handleInbound({ db, admin, cid, mid, apiKey, send, loadMedia, quo
       }
     }
     if (Object.keys(sentNow).length) await cref.set({ aiPhotos: sentNow }, { merge: true });
-    if ((fresh.stage || "Nuevo") === "Nuevo") await cref.set({ stage: "Contactado", stageAt: Date.now() }, { merge: true });
+    if (!tools.dcd && (fresh.stage || "Nuevo") === "Nuevo") await cref.set({ stage: "Contactado", stageAt: Date.now() }, { merge: true });
   }
   if (tools.done.length) await cref.collection("messages").add({ dir: "note", text: `${aiName}: ` + tools.done.join("; ") + ".", ts: Date.now(), by: "asesora", byName: aiName });
   if (hasText) { // respuestas de la semana (para Calificaciones)
@@ -606,4 +661,4 @@ async function handleInbound({ db, admin, cid, mid, apiKey, send, loadMedia, quo
   return hasText || tools.photos.length || tools.docs.length || cat ? "respondido" : "sin-texto";
 }
 
-module.exports = { payMethodsText, weekKey, ratingsText, handleInbound, toMessages, TOOLS, systemPrompt, MODELS, autoPhotos, photoCaption, quoteAsked, colorsIn, saysNotAvailable };
+module.exports = { DCD_DEFAULT, DCD_TOOLS, dcdPrompt, isDcd, payMethodsText, weekKey, ratingsText, handleInbound, toMessages, TOOLS, systemPrompt, MODELS, autoPhotos, photoCaption, quoteAsked, colorsIn, saysNotAvailable };
