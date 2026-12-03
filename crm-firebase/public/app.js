@@ -282,13 +282,19 @@ const brandSub = () => dcdMode() ? "CRM" : EMPRESA;
 // Solo los números nuevos (creados desde que se activó el modo) entran solos a la comunidad;
 // un cliente de Casa Dorada que escribe ahora no se mezcla (si es de la comunidad, se importa o se etiqueta a mano).
 const sinceMode = c => (c.createdAt || 0) >= ((S.ai || {}).modeAt || Infinity);
-const inScope = c => !dcdMode() || isDcdContact(c) || sinceMode(c);
+// Chats a los que ya respondió Días con Dios: se quedan en la comunidad aunque fueran clientes de Casa Dorada
+const dcdTalked = c => !!c.dcdReplied;
+const inScope = c => !dcdMode() || isDcdContact(c) || sinceMode(c) || dcdTalked(c);
 // Desde cuándo el chat es de Días con Dios: lo anterior (Casa Dorada) no se mezcla; se ve solo si se pide
 const dcdSince = c => c.dcdSince || (S.ai || {}).modeAt || 0;
 function applyMode() {
   const r = document.documentElement;
   if (dcdMode()) { r.dataset.mode = "dcd"; r.style.setProperty("--dcd", /^#[0-9a-f]{6}$/i.test(dcdCfg().color || "") ? dcdCfg().color : DCD_COLOR); }
   else { delete r.dataset.mode; r.style.removeProperty("--dcd"); }
+  // ícono de la pestaña y del celular según el modo
+  const ico = dcdMode() ? "logo-dcd-512.png" : "icon-512.png?v=2", apple = dcdMode() ? "logo-dcd-180.png" : "apple-touch-icon.png?v=2";
+  document.querySelectorAll('link[rel~="icon"]').forEach(l => { if (!l.href.endsWith(ico)) { l.href = ico; l.type = "image/png"; } });
+  document.querySelectorAll('link[rel="apple-touch-icon"]').forEach(l => { if (!l.href.endsWith(apple)) l.href = apple; });
 }
 // Modo Días con Dios: si no existe su embudo, se crea; y los contactos de la comunidad (etiqueta) pasan a él.
 // Se guarda dónde estaban en Casa Dorada (cdPipeline, cdStage) para poder devolverlos después.
@@ -308,7 +314,7 @@ function ensureDcdPipe() {
 // Se les quita la etiqueta y vuelven a su embudo de Casa Dorada, salvo que sean de la comunidad
 // (vienen del Excel de Días con Dios o tienen etiqueta de plan).
 const DCD_XLS = ["Iglesia", "Fuente", "Compras", "Plan enviado"];
-const isDcdMember = c => (c.tags || []).some(t => ["Plan pendiente", "Plan enviado"].includes(t)) || norm(c.segment || "") === "dias con dios"
+const isDcdMember = c => dcdTalked(c) || (c.tags || []).some(t => ["Plan pendiente", "Plan enviado"].includes(t)) || norm(c.segment || "") === "dias con dios"
   || DCD_XLS.some(k => c.extra && c.extra[k] != null && c.extra[k] !== "");
 const cdUnmixed = new Set();
 function unmixCd() {
@@ -321,12 +327,31 @@ function unmixCd() {
     return { op: "set", path: "contacts/" + c.id, merge: true, data: { tags: (c.tags || []).filter(t => !/dias con dios/.test(norm(t))), dcdSince: 0,
       ...(onDcd || c.cdPipeline ? { pipeline: c.cdPipeline || "ventas", stage: c.cdStage || "Nuevo", stageAt: Date.now() } : {}) } }; })).catch(e => console.warn("casa dorada", e));
 }
+// Una sola vez: busca en los chats con actividad desde que se activó el modo si el agente de Días con Dios ya les respondió
+// (antes no se marcaba) y los marca con dcdReplied para que se queden en la comunidad.
+const dcdScanned = new Set();
+function scanDcdReplies() {
+  const since = (S.ai || {}).modeAt;
+  if (!isAdmin() || !dcdMode() || !S.aiLoaded || !since || !S.loaded.contacts) return;
+  const cdAi = ((S.ai || {}).name || "Sofía") + " · IA";
+  const cand = S.allContacts.filter(c => !dcdScanned.has(c.id) && !c.dcdReplied && !isDcdContact(c)
+    && Math.max(c.lastInboundAt || 0, c.lastOutboundAt || 0) >= since).slice(0, 40);
+  cand.forEach(c => {
+    dcdScanned.add(c.id);
+    let un = null;
+    un = fb.watch(`contacts/${c.id}/messages`, list => {
+      setTimeout(() => un && un(), 0);
+      const hit = list.find(m => m.dir === "out" && / · IA$/.test(m.byName || "") && m.byName !== cdAi); // respuesta del agente con otro nombre que el de Casa Dorada
+      if (hit) fb.set("contacts/" + c.id, { dcdReplied: hit.ts || Date.now() }).catch(() => {});
+    }, { where: [["ts", ">=", since]], orderBy: ["ts", "desc"], limit: 60 }, () => {});
+  });
+}
 // Los chats nuevos que llegaron en modo Días con Dios quedan en la comunidad (etiqueta y embudo), para que sigan ahí al volver a Casa Dorada
 const dcdTagged = new Set();
 function tagNewDcd() {
   if (!isAdmin() || !dcdMode() || !(S.ai || {}).modeAt) return;
   const pipe = pipes().find(p => /dias con dios/.test(norm(p.name)));
-  const miss = S.allContacts.filter(c => !dcdTagged.has(c.id) && sinceMode(c) && !isDcdContact(c));
+  const miss = S.allContacts.filter(c => !dcdTagged.has(c.id) && (sinceMode(c) || dcdTalked(c)) && !isDcdContact(c));
   miss.forEach(c => dcdTagged.add(c.id));
   if (miss.length) fb.batch(miss.map(c => ({ op: "set", path: "contacts/" + c.id, merge: true,
     data: { tags: [...new Set([...(c.tags || []), "Días con Dios"])], dcdSince: c.dcdSince || S.ai.modeAt, ...(pipe ? { pipeline: pipe.id, stage: pipe.stages[0], stageAt: Date.now() } : {}) } }))).catch(e => console.warn("días con dios", e));
@@ -435,7 +460,7 @@ function renderShell() {
   const keepScroll = $(".view") ? $(".view").scrollTop : 0;
   const active = document.activeElement && document.activeElement.id;
   const caret = active && document.activeElement.selectionStart;
-  applyMode(); rescope(); unmixCd(); tagNewDcd(); ensureDcdPipe();
+  applyMode(); rescope(); scanDcdReplies(); unmixCd(); tagNewDcd(); ensureDcdPipe();
   const pend = pendingCount(), unread = S.contacts.filter(c => c.unread > 0 && inScope(c)).length;
   document.title = unread ? `(${unread}) ${brandName()}` : brandName(); // la pestaña muestra cuántos chats tienen mensajes sin leer
   root.innerHTML = `<div class="app">

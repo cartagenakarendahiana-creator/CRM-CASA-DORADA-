@@ -1,0 +1,14 @@
+{
+  "name": "Días con Dios",
+  "short_name": "Días con Dios",
+  "description": "CRM de la comunidad Días con Dios",
+  "start_url": "/#hoy",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#000000",
+  "theme_color": "#000000",
+  "icons": [
+    { "src": "/logo-dcd-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/logo-dcd-180.png", "sizes": "180x180", "type": "image/png" }
+  ]
+}
