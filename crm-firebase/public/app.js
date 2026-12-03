@@ -235,7 +235,7 @@ if (!fb.configured) {
 const APP_NAME = "House Chat";
 function renderLogin(err) {
   root.innerHTML = `<div class="login"><form class="card" id="lf">
-    <div class="brand login-brand"><img class="brand-logo" src="logo-hc.svg" alt=""><div><b>${APP_NAME}</b><small>CRM · ${esc(EMPRESA)}</small></div></div>
+    ${dcdMode() ? `<div class="brand login-brand dcd-word"><img src="logo-dcd-texto.png" alt="Días con Dios"></div>` : `<div class="brand login-brand"><img class="brand-logo" src="logo-hc.svg" alt=""><div><b>${APP_NAME}</b><small>CRM · ${esc(EMPRESA)}</small></div></div>`}
     <div><label class="lb" for="le">Correo</label><input class="in" id="le" type="email" autocomplete="username" required></div>
     <div><label class="lb" for="lp">Contraseña</label><input class="in" id="lp" type="password" autocomplete="current-password" required></div>
     <p id="lerr" style="margin:0;color:var(--red)">${esc(err || "")}</p>
@@ -265,14 +265,18 @@ const ownerOptions = () => (isAdmin() ? S.team.filter(u => u.active !== false).m
 // Lo que un asesor no ve: configuración, difusiones, promociones, formularios, anuncios, importar y exportar
 const ADMIN_ONLY = new Set(["lineabase", "segmentos", "listas", "ventacruzada", "carritos", "campanas", "promociones", "formularios", "anuncios", "captacion", "integraciones", "canales", "conectores", "apps", "asesora", "automatizaciones", "plantillas", "equipo", "importar", "exportar"]);
 // Modo Días con Dios (Configuración › Días con Dios): se ocultan Shopify, el catálogo y todo lo de ventas de Casa Dorada
-const dcdMode = () => (S.ai || {}).mode === "dcd";
-const SALES_PAGES = new Set(["pedidos", "cotizaciones", "cartera", "carritos", "oportunidades", "reposicion", "productos", "promociones", "listas", "ventacruzada"]);
+// Mientras carga la configuración se usa el último modo guardado en este navegador (por defecto Días con Dios),
+// así al recargar nunca aparece Casa Dorada ni un instante.
+const lsGet = k => { try { return localStorage.getItem(k); } catch { return null; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
+const dcdMode = () => S.aiLoaded ? (S.ai || {}).mode === "dcd" : (lsGet("crm-mode") || "dcd") === "dcd";
+const SALES_PAGES = new Set(["pedidos", "cotizaciones", "cartera", "carritos", "oportunidades", "reposicion", "productos", "promociones", "listas", "ventacruzada", "lineabase", "anuncios", "metricas"]);
 const isDcdContact = c => (c.tags || []).some(t => /dias con dios/.test(norm(t))) || /dias con dios/.test(norm((pipeOf(c) || {}).name));
 const DCD_COLOR = "#8a6a35"; // igual que en functions/canales.js
 const dcdCfg = () => (S.ai || {}).dcd || {};
 const brandLogo = () => dcdMode() ? dcdCfg().logo || "logo-dcd.png" : "logo-hc.svg";
 const brandName = () => dcdMode() ? "Días con Dios" : APP_NAME;
-const brandSub = () => dcdMode() ? APP_NAME : EMPRESA;
+const brandSub = () => dcdMode() ? "CRM" : EMPRESA;
 // En modo Días con Dios, Conversaciones solo muestra la comunidad (y los chats nuevos desde que se activó el modo)
 // …y todo chat con mensajes desde que se activó el modo (Casa Dorada está apagada), aunque antes haya hablado con la tienda
 // Solo los números nuevos (creados desde que se activó el modo) entran solos a la comunidad;
@@ -294,7 +298,7 @@ function ensureDcdPipe() {
   if (!isAdmin() || !dcdMode() || !S.loaded.contacts || !(S.pipes || []).length) return;
   const pipe = pipes().find(p => /dias con dios/.test(norm(p.name)));
   if (!pipe) { if (!dcdPipeAsked) { dcdPipeAsked = true; fb.set("settings/pipelines", { list: [...pipes(), { id: "dias_con_dios", name: "Días con Dios", stages: DCD_STAGES }].map(({ id, name, stages }) => ({ id, name, stages })), seeded: true }).catch(e => console.warn("embudo días con dios", e)); } return; }
-  const move = S.contacts.filter(c => !dcdMoved.has(c.id) && !cdUnmixed.has(c.id) && (c.tags || []).some(t => /dias con dios/.test(norm(t))) && (c.pipeline || "ventas") !== pipe.id);
+  const move = S.allContacts.filter(c => !dcdMoved.has(c.id) && !cdUnmixed.has(c.id) && (c.tags || []).some(t => /dias con dios/.test(norm(t))) && (c.pipeline || "ventas") !== pipe.id);
   move.forEach(c => dcdMoved.add(c.id));
   if (move.length) fb.batch(move.map(c => ({ op: "set", path: "contacts/" + c.id, merge: true, data: { pipeline: pipe.id,
     stage: (c.tags || []).includes("Plan enviado") && pipe.stages.includes("Plan enviado") ? "Plan enviado" : pipe.stages[0], stageAt: Date.now(),
@@ -310,7 +314,7 @@ const cdUnmixed = new Set();
 function unmixCd() {
   if (!isAdmin() || !dcdMode() || !S.loaded.contacts || !(S.pipes || []).length) return;
   const dp = pipes().find(p => /dias con dios/.test(norm(p.name)));
-  const back = S.contacts.filter(c => !cdUnmixed.has(c.id) && c.dcdSince && (c.createdAt || 0) < c.dcdSince
+  const back = S.allContacts.filter(c => !cdUnmixed.has(c.id) && c.dcdSince && (c.createdAt || 0) < c.dcdSince
     && (c.tags || []).some(t => /dias con dios/.test(norm(t))) && !isDcdMember(c));
   back.forEach(c => cdUnmixed.add(c.id));
   if (back.length) fb.batch(back.map(c => { const onDcd = dp && c.pipeline === dp.id;
@@ -322,17 +326,36 @@ const dcdTagged = new Set();
 function tagNewDcd() {
   if (!isAdmin() || !dcdMode() || !(S.ai || {}).modeAt) return;
   const pipe = pipes().find(p => /dias con dios/.test(norm(p.name)));
-  const miss = S.contacts.filter(c => !dcdTagged.has(c.id) && sinceMode(c) && !isDcdContact(c));
+  const miss = S.allContacts.filter(c => !dcdTagged.has(c.id) && sinceMode(c) && !isDcdContact(c));
   miss.forEach(c => dcdTagged.add(c.id));
   if (miss.length) fb.batch(miss.map(c => ({ op: "set", path: "contacts/" + c.id, merge: true,
     data: { tags: [...new Set([...(c.tags || []), "Días con Dios"])], dcdSince: c.dcdSince || S.ai.modeAt, ...(pipe ? { pipeline: pipe.id, stage: pipe.stages[0], stageAt: Date.now() } : {}) } }))).catch(e => console.warn("días con dios", e));
 }
 const canView = k => (isAdmin() || !ADMIN_ONLY.has(k)) && !(dcdMode() && SALES_PAGES.has(k));
+// Modo Días con Dios: todo lo de Casa Dorada se oculta (no se borra). S.raw / S.allContacts guardan todo;
+// S.contacts, S.orders, etc. son lo que se ve. Al volver a Casa Dorada se ve todo otra vez.
+S.raw = {}; S.allContacts = [];
+const DCD_RX = /dios|dcd|plan|bienvenid|lectura|biblia/;
+const dcdItem = x => x.dcd || (x.createdAt || 0) >= ((S.ai || {}).modeAt || Infinity) || DCD_RX.test(norm((x.name || "") + " " + (x.waName || "")));
+const CD_ONLY = new Set(["quotes", "orders", "products", "promos", "priceLists", "carts"]);
+function scoped(name, list) {
+  if (!dcdMode()) return list;
+  if (name === "contacts") return list.filter(inScope);
+  if (CD_ONLY.has(name)) return [];
+  if (name === "templates" || name === "campaigns" || name === "segments" || name === "forms") return list.filter(dcdItem);
+  if (name === "ratings") return list.filter(r => (r.at || 0) >= ((S.ai || {}).modeAt || 0));
+  return list;
+}
+function rescope() { // el modo puede cambiar después de cargar los datos
+  S.contacts = scoped("contacts", S.allContacts);
+  Object.keys(S.raw).forEach(k => { S[k] = scoped(k, S.raw[k]); });
+  if (S.rawCarts) S.carts = scoped("carts", S.rawCarts);
+}
 function startData() {
-  const w = (name, path, opts) => S.unsubs.push(fb.watch(path, list => { S[name] = list; S.loaded[name] = true; S.syncedAt = Date.now(); scheduleRender(); }, opts,
+  const w = (name, path, opts) => S.unsubs.push(fb.watch(path, list => { S.raw[name] = list; S[name] = scoped(name, list); S.loaded[name] = true; S.syncedAt = Date.now(); scheduleRender(); }, opts,
     e => toast("No se pudo leer " + name + ": " + errMsg(e))));
   const gotContacts = list => {
-    inboundAlert(S.loaded.contacts ? S.contacts : null, list); S.contacts = list; S.loaded.contacts = true; S.syncedAt = Date.now(); scheduleRender();
+    const vis = scoped("contacts", list); inboundAlert(S.loaded.contacts ? S.contacts : null, vis); S.allContacts = list; S.contacts = vis; S.loaded.contacts = true; S.syncedAt = Date.now(); scheduleRender();
     if (isAdmin()) fixOwners(list);
   };
   const cErr = e => toast("No se pudo leer contacts: " + errMsg(e));
@@ -364,7 +387,8 @@ function startData() {
     S.unsubs.push(fb.watch("adSpend", l => { S.adSpend = Object.fromEntries(l.map(x => [x.id, x])); if (S.view === "anuncios") scheduleRender(); }, {}, () => { S.adSpend = {}; }));
   }
   S.unsubs.push(fb.watchDoc("settings/ventaCruzada", d => { S.cross = d || {}; if (S.view === "ventacruzada") scheduleRender(); }, () => { S.cross = {}; }));
-  S.unsubs.push(fb.watchDoc("settings/asesora", d => { S.ai = d || {}; scheduleRender(); }, () => { S.ai = {}; }));
+  S.unsubs.push(fb.watchDoc("settings/asesora", d => { S.ai = d || {}; S.aiLoaded = true;
+    lsSet("crm-mode", S.ai.mode === "dcd" ? "dcd" : "cd"); lsSet("crm-dcd-color", (S.ai.dcd || {}).color || ""); scheduleRender(); }, () => { S.ai = {}; }));
   S.unsubs.push(fb.watchDoc("settings/channels", d => { S.ch = d || {}; scheduleRender(); }, () => { S.ch = {}; }));
   // Estado del puente de WhatsApp por QR (solo la administradora puede leerlo); late cada minuto, así que solo redibuja Canales
   S.unsubs.push(fb.watchDoc("waqr/state", d => { S.waqr = d; if (S.view === "canales" || S.view === "integraciones") scheduleRender(); }, () => { S.waqr = null; }));
@@ -372,7 +396,7 @@ function startData() {
   if (isAdmin()) { // comentarios automáticos y plantillas de Meta: solo la administradora
     S.unsubs.push(fb.watchDoc("settings/comentarios", d => { S.com = d || {}; if (S.view === "captacion") scheduleRender(); }, () => { S.com = {}; }));
     S.unsubs.push(fb.watch("comentarios", l => { S.comLog = l; if (S.view === "captacion") scheduleRender(); }, { orderBy: ["at", "desc"], limit: 100 }, () => { S.comLog = []; }));
-    S.unsubs.push(fb.watch("carts", l => { S.carts = l; if (["carritos", "oportunidades"].includes(S.view)) scheduleRender(); }, { orderBy: ["createdAt", "desc"], limit: 400 }, () => { S.carts = []; }));
+    S.unsubs.push(fb.watch("carts", l => { S.rawCarts = l; S.carts = scoped("carts", l); if (["carritos", "oportunidades"].includes(S.view)) scheduleRender(); }, { orderBy: ["createdAt", "desc"], limit: 400 }, () => { S.carts = []; }));
     S.unsubs.push(fb.watchDoc("settings/carritos", d => { S.cartCfg = d || {}; if (S.view === "carritos") scheduleRender(); }, () => { S.cartCfg = {}; }));
     S.unsubs.push(fb.watchDoc("settings/waTemplates", d => { S.waTpl = d; if (S.view === "plantillas") scheduleRender(); }, () => { S.waTpl = null; }));
   }
@@ -411,13 +435,13 @@ function renderShell() {
   const keepScroll = $(".view") ? $(".view").scrollTop : 0;
   const active = document.activeElement && document.activeElement.id;
   const caret = active && document.activeElement.selectionStart;
-  applyMode(); unmixCd(); tagNewDcd(); ensureDcdPipe();
+  applyMode(); rescope(); unmixCd(); tagNewDcd(); ensureDcdPipe();
   const pend = pendingCount(), unread = S.contacts.filter(c => c.unread > 0 && inScope(c)).length;
-  document.title = unread ? `(${unread}) ${APP_NAME}` : APP_NAME; // la pestaña muestra cuántos chats tienen mensajes sin leer
+  document.title = unread ? `(${unread}) ${brandName()}` : brandName(); // la pestaña muestra cuántos chats tienen mensajes sin leer
   root.innerHTML = `<div class="app">
     <aside class="side" id="side">
       <div class="side-top">
-        ${dcdMode() && !dcdCfg().logo ? `<div class="brand dcd-word"><img src="logo-dcd-texto.png" alt="Días con Dios"><small>${esc(APP_NAME)}</small></div>` : `<div class="brand"><img class="brand-logo" src="${esc(brandLogo())}" alt=""><div><b>${esc(brandName())}</b><small>${esc(brandSub())}</small></div></div>`}
+        ${dcdMode() && !dcdCfg().logo ? `<div class="brand dcd-word"><img src="logo-dcd-texto.png" alt="Días con Dios"><small>CRM</small></div>` : `<div class="brand"><img class="brand-logo" src="${esc(brandLogo())}" alt=""><div><b>${esc(brandName())}</b><small>${esc(brandSub())}</small></div></div>`}
         <label class="side-search">${icon("buscar")}<input id="gsearch" placeholder="Buscar contacto" value="${esc(S.search)}" autocomplete="off"></label>
       </div>
       <nav class="nav">${NAV.map(([h, items]) => [h, items.filter(([k]) => canView(k))]).filter(([, items]) => items.length).map(([h, items]) => (h ? `<h4><button class="grp" data-grp="${h}" aria-expanded="${!navClosed(h)}">${h}${icon("chev")}</button></h4>` : "") + (h && navClosed(h) && !items.some(([k]) => navOn(k)) ? "" : items.map(([k, t]) =>
@@ -430,7 +454,7 @@ function renderShell() {
     </aside>
     <main class="main">
       <div class="topbar-mobile"><button class="iconbtn" id="menuBtn" aria-label="Menú">${icon("menu")}</button>${dcdMode() && !dcdCfg().logo ? `<img class="dcd-word-sm" src="logo-dcd-texto.png" alt="Días con Dios">` : `<img class="brand-logo sm" src="${esc(brandLogo())}" alt=""><b class="brand-name">${esc(brandName())}</b>`}</div>
-      ${pushBanner()}${waAlert()}${dcdMode() && isAdmin() ? `<div class="banner"><span>🙏 Modo Días con Dios: lo de ventas de Casa Dorada está oculto y el agente habla como Días con Dios. <a href="#asesora" id="dcdGo">Cambiar modo</a></span></div>` : ""}${!anyChannel() ? `<div class="banner"><span>Aún no hay canales conectados: los mensajes se abren en tu WhatsApp y los registras aquí. ${isAdmin() ? '<a href="#canales">Conectar canales</a>' : ""}</span></div>` : ""}
+      ${pushBanner()}${waAlert()}${dcdMode() && isAdmin() ? `<div class="banner"><span>🙏 Modo Días con Dios. <a href="#asesora" id="dcdGo">Cambiar modo</a></span></div>` : ""}${!anyChannel() ? `<div class="banner"><span>Aún no hay canales conectados: los mensajes se abren en tu WhatsApp y los registras aquí. ${isAdmin() ? '<a href="#canales">Conectar canales</a>' : ""}</span></div>` : ""}
       <div class="view" id="view"></div>
     </main></div>`;
   $$("[data-pipego]").forEach(b => b.onclick = () => { $("#side").classList.remove("open"); S.embF = { ...(S.embF || {}), pipe: b.dataset.pipego, seg: "" }; S.embMore = {}; S.embSel && S.embSel.clear(); renderShell(); });
@@ -815,7 +839,7 @@ function openCampaign(id, preset) {
   const save = async () => {
     const data = { name: cp.name.trim() || "Campaña", filter: cp.filter, text: cp.text, template: cp.template, status: "borrador", ...stamp() };
     if (id) { await fb.update("campaigns/" + id, data); return id; }
-    const nid = fb.newId("campaigns"); await fb.set("campaigns/" + nid, { ...data, createdAt: Date.now(), createdBy: S.me.name }, false); id = nid; return nid;
+    const nid = fb.newId("campaigns"); await fb.set("campaigns/" + nid, { ...data, createdAt: Date.now(), createdBy: S.me.name, ...(dcdMode() ? { dcd: true } : {}) }, false); id = nid; return nid;
   };
   m.addEventListener("close", () => { unsub && unsub(); }, { once: true });
   draw(); m.showModal();
@@ -1401,9 +1425,9 @@ function viewAsesora(el) {
         `<label class="switch" style="margin-bottom:14px"><input type="checkbox" id="aen" ${a.enabled ? "checked" : ""} ${dis}> <span>Responder automáticamente los mensajes de todos los canales, las 24 horas</span></label>
         ${field("anm", "Nombre del agente", "Cómo se presenta en WhatsApp.", `<input class="in" id="anm" value="${esc(a.name || "Sofía")}" ${dis}>`)}
         ${field("aton", "Tono", "", `<input class="in" id="aton" value="${esc(a.tone || "cercano, amigable")}" placeholder="cercano, amigable" ${dis}>`)}
-        ${(() => { const t = S.ainTab || (a.mode === "dcd" ? "dcd" : "cd");
+        ${(() => { const t = a.mode === "dcd" ? "dcd" : S.ainTab || "cd";
           return field("ain", "Instrucciones para atender", "Lo que el agente tiene que saber para atender como lo harías tú. Lo lee completo en cada conversación. Escribe un tema por párrafo, con una línea en blanco entre uno y otro.",
-          `<div class="seg" style="margin:6px 0 8px;justify-self:start;width:fit-content"><button type="button" data-ain="cd" class="${t === "cd" ? "on" : ""}">Casa Dorada</button><button type="button" data-ain="dcd" class="${t === "dcd" ? "on" : ""}">Días con Dios</button></div>
+          `<div class="seg" style="margin:6px 0 8px;justify-self:start;width:fit-content;${a.mode === "dcd" ? "display:none" : ""}"><button type="button" data-ain="cd" class="${t === "cd" ? "on" : ""}">Casa Dorada</button><button type="button" data-ain="dcd" class="${t === "dcd" ? "on" : ""}">Días con Dios</button></div>
           <textarea class="in cfg-big" id="ain" rows="14" ${dis} style="${t === "cd" ? "" : "display:none"}" placeholder="Cómo se vende en Casa Dorada: primero entiendo qué necesita la persona…">${esc(a.instructions || "")}</textarea>
           <textarea class="in cfg-big" id="ain2" rows="14" ${dis} style="${t === "dcd" ? "" : "display:none"}">${esc((a.dcd || {}).instructions || DCD_DEFAULT)}</textarea>
           <small class="muted" id="ainNote">${t === "dcd" ? "Se usan con los chats de Días con Dios (y con todos cuando el modo Días con Dios está activo). El nombre, el logo y los colores están en la sección Días con Dios." : "Se usan con los chats de Casa Dorada."}</small>`, true); })()}
@@ -1558,10 +1582,11 @@ function viewAsesora(el) {
 }
 
 // ======================= Plantillas de mensaje =======================
-function tplFor(key) { return S.templates.find(t => t.key === key) || DEFAULT_TEMPLATES.find(t => t.key === key); }
+const DCD_TPL = { key: "seguimiento", name: "Seguimiento", text: "Hola {nombre} 🙌 ¿Cómo vas con la lectura del plan? Aquí estamos para acompañarte. Un abrazo, Vale y Juli." };
+function tplFor(key) { return S.templates.find(t => t.key === key) || (dcdMode() ? DCD_TPL : DEFAULT_TEMPLATES.find(t => t.key === key)); }
 function fillTpl(text, c, extra = {}) {
   const vars = {
-    nombre: firstName(c && c.name) || (c && c.company) || "", empresa: EMPRESA, asesor: firstName(S.me && S.me.name),
+    nombre: firstName(c && c.name) || (c && c.company) || "", empresa: dcdMode() ? "Días con Dios" : EMPRESA, asesor: firstName(S.me && S.me.name),
     producto: c && c.chosenProduct ? c.chosenProduct.name : "", precio: c && c.chosenProduct ? money(c.chosenProduct.price) : "",
     hotel: (c && c.company) || "", ...extra,
   };
@@ -1996,7 +2021,7 @@ function viewConv(el) {
       ${aiBar(c)}
       <details class="aic-mob" ${S.aicOpen ? "open" : ""}><summary>${icon("asesora")}<b>Análisis con IA</b>${c.ai ? `<span class="aiprob ${probCls(c.ai.probabilidad)}">${c.ai.probabilidad}%</span><span class="aic-mob-next">${esc(c.ai.siguiente || "")}</span>` : `<span class="muted">${S.cpBusy === "an:" + c.id ? "analizando…" : "pendiente"}</span>`}</summary>${aiInsight(c)}</details>
       ${(() => { const cut = dcdMode() && !(S.showOld || {})[c.id] ? dcdSince(c) : 0, shown = cut ? S.msgs.filter(m => (m.ts || 0) >= cut) : S.msgs, hid = S.msgs.length - shown.length;
-        return `<div class="msgs" id="msgs">${hid ? `<button class="older" id="showOld">Ver ${hid} ${hid === 1 ? "mensaje anterior" : "mensajes anteriores"} de Casa Dorada</button>` : S.msgsMore && !cut ? '<button class="older" id="older">Cargar mensajes anteriores</button>' : ""}${chatHtml(shown) || '<div class="daychip">Sin mensajes de Días con Dios todavía</div>'}</div>`; })()}
+        return `<div class="msgs" id="msgs">${hid ? `<button class="older" id="showOld">Ver ${hid} ${hid === 1 ? "mensaje anterior" : "mensajes anteriores"}</button>` : S.msgsMore && !cut ? '<button class="older" id="older">Cargar mensajes anteriores</button>' : ""}${chatHtml(shown) || '<div class="daychip">Sin mensajes de Días con Dios todavía</div>'}</div>`; })()}
       <div class="composer">
         ${canSend(c) && w.open ? `<div class="row"><button class="iconbtn cpic" id="cprod" type="button" aria-label="Enviar foto de un producto" title="Enviar foto de un producto">${icon("foto")}</button><textarea class="in" id="ctext" rows="1" placeholder="Escribe un mensaje por ${CHN[chOf(c)].label}">${esc(draftOf(c))}</textarea><button class="send" id="csend" aria-label="Enviar" title="Enviar">${icon("send")}</button></div>` : ""}
         ${canSend(c) && !w.open && chOf(c) === "whatsapp" ? `<div class="row"><select class="in" id="ctpl">${waTpls.map(t => `<option value="${t.id}">${esc(t.name)}</option>`).join("") || "<option value=''>No hay plantillas aprobadas</option>"}</select><button class="btn primary" id="ctplsend" ${waTpls.length ? "" : "disabled"}>Enviar plantilla</button></div>
@@ -2351,13 +2376,13 @@ function openContact(id) {
     data.tags = [...new Set((data.tags || "").split(",").map(t => t.trim()).filter(Boolean))];
     if (!data.name && !data.company) return toast("Escribe al menos el nombre o la empresa.");
     const pid = phoneId(data.phone);
-    const dup = pid && S.contacts.find(x => x.id !== id && phoneId(x.phone) === pid);
+    const dup = pid && S.allContacts.find(x => x.id !== id && phoneId(x.phone) === pid);
     if (dup && !await ask(`Ese WhatsApp ya es de ${contactName(dup)}. ¿Guardar de todas formas?`, "Guardar igual")) return;
     try {
       if (id) { if (data.stage !== c.stage) data.stageAt = Date.now(); await fb.update("contacts/" + id, { ...data, ...stamp() }); }
       else {
         // Con teléfono, el id es el número: así los mensajes de WhatsApp llegan a la misma ficha
-        const newId = pid && !S.contacts.some(x => x.id === "wa_" + pid) ? "wa_" + pid : fb.newId("contacts");
+        const newId = pid && !S.allContacts.some(x => x.id === "wa_" + pid) ? "wa_" + pid : fb.newId("contacts");
         await fb.set("contacts/" + newId, { ...data, createdAt: Date.now(), stageAt: Date.now(), unread: 0, ...stamp() }, false);
       }
       close(); toast(id ? "Cambios guardados" : "Contacto creado");
@@ -3623,10 +3648,10 @@ function viewPlantillas(el) {
   el.innerHTML = `<div class="page"><div class="page-head"><h1>Plantillas</h1><span class="spacer"></span>${isAdmin() ? '<button class="btn primary" id="nt">+ Nueva plantilla</button>' : ""}</div>
     <p class="muted" style="max-width:70ch">El mensaje sugerido en Hoy sale de la plantilla de cada situación. Puedes usar {nombre}, {producto}, {precio}, {cotizacion}, {total}, {hotel}, {asesor} y {empresa}.
       Si la plantilla está aprobada en WhatsApp (Meta), escribe su nombre exacto para poder enviarla cuando la ventana de 24 h esté cerrada.</p>
-    ${!list.length && isAdmin() ? `<div class="empty"><p>No hay plantillas guardadas: se usan las de ejemplo.</p><button class="btn primary" id="seed">Crear las plantillas de ejemplo</button></div>` : ""}
+    ${!list.length && isAdmin() && !dcdMode() ? `<div class="empty"><p>No hay plantillas guardadas: se usan las de ejemplo.</p><button class="btn primary" id="seed">Crear las plantillas de ejemplo</button></div>` : ""}
     ${isAdmin() ? waTplSection() : ""}
     <h2 class="sec-t">Plantillas del CRM</h2>
-    <div style="display:grid;gap:10px;margin-top:12px">${(list.length ? list : DEFAULT_TEMPLATES).map(t => `<div class="card" style="padding:14px 16px;cursor:${list.length ? "pointer" : "default"}" data-id="${t.id || ""}">
+    <div style="display:grid;gap:10px;margin-top:12px">${(list.length || dcdMode() ? list : DEFAULT_TEMPLATES).map(t => `<div class="card" style="padding:14px 16px;cursor:${list.length ? "pointer" : "default"}" data-id="${t.id || ""}">
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b>${esc(t.name)}</b><span class="pill">${esc(SITUATIONS[t.key] || t.key || "Otra")}</span>${t.waName ? `<span class="pill ${!t.waStatus || t.waStatus === "APPROVED" ? "green" : t.waStatus === "REJECTED" ? "red" : ""}">WhatsApp: ${esc(t.waName)}${t.waStatus && t.waStatus !== "APPROVED" ? " · " + esc(WA_ST[t.waStatus] || t.waStatus) : ""}</span>` : ""}</div>
       <p style="margin:6px 0 0;white-space:pre-wrap">${esc(t.text)}</p></div>`).join("")}</div></div>`;
   if ($("#nt")) $("#nt").onclick = () => openTemplate(null);
@@ -3642,9 +3667,11 @@ function viewPlantillas(el) {
 const WA_ST = { APPROVED: "Aprobada", PENDING: "En revisión", IN_APPEAL: "En apelación", REJECTED: "Rechazada", PAUSED: "Pausada", DISABLED: "Desactivada", PENDING_DELETION: "Eliminándose" };
 const WA_CAT = { MARKETING: "Marketing", UTILITY: "Utilidad", AUTHENTICATION: "Autenticación" };
 const WA_REASON = { PROMOTIONAL: "Meta la consideró promocional: créala como Marketing.", INVALID_FORMAT: "Formato inválido: revisa los campos y el texto.", ABUSIVE_CONTENT: "Meta la consideró contenido no permitido.", TAG_CONTENT_MISMATCH: "La categoría no corresponde al contenido.", SCAM: "Meta la marcó como posible estafa." };
-const WA_FIELDS = { enlace: "https://casadorada.co/carrito", nombre: "María", producto: "Juego de sábanas", precio: "$189.900", cotizacion: "COT-0012", total: "$350.000", hotel: "Hotel Central", asesor: "Luisa", empresa: "Casa Dorada" };
+const WA_FIELDS_CD = { enlace: "https://casadorada.co/carrito", nombre: "María", producto: "Juego de sábanas", precio: "$189.900", cotizacion: "COT-0012", total: "$350.000", hotel: "Hotel Central", asesor: "Luisa", empresa: "Casa Dorada" };
+const WA_FIELDS_DCD = { nombre: "María" };
+const WA_FIELDS = new Proxy({}, { get: (_, k) => (dcdMode() ? WA_FIELDS_DCD : WA_FIELDS_CD)[k], ownKeys: () => Reflect.ownKeys(dcdMode() ? WA_FIELDS_DCD : WA_FIELDS_CD), getOwnPropertyDescriptor: (_, k) => ({ enumerable: true, configurable: true, value: (dcdMode() ? WA_FIELDS_DCD : WA_FIELDS_CD)[k] }) });
 function waTplSection() {
-  const d = S.waTpl, list = (d && d.list) || [];
+  const d = S.waTpl, list = ((d && d.list) || []).filter(t => !dcdMode() || DCD_RX.test(norm(t.name || "")) || S.templates.some(x => x.waName === t.name));
   return `<h2 class="sec-t">Plantillas de WhatsApp (aprobadas por Meta)</h2>
     <p class="muted" style="max-width:75ch">Con ellas escribes a clientes después de 24 horas sin respuesta, y envías difusiones desde <a href="#campanas">Campañas</a>. Créalas aquí: House Chat las envía a Meta para aprobación y te muestra el estado.</p>
     <div class="chrow" style="margin:8px 0 12px"><button class="btn primary" id="nwt">+ Crear plantilla de WhatsApp</button><button class="btn" id="syncWt">Actualizar estado</button>${d && d.at ? `<small class="muted">Revisado ${ago(d.at)}</small>` : ""}</div>
@@ -3665,7 +3692,7 @@ function openWaTemplate() {
       <div><label class="lb" for="wtb">Mensaje</label><textarea class="in" id="wtb" rows="6" maxlength="1024" required placeholder="Hola {nombre}, tenemos {producto} con 30% de descuento solo esta semana. ¿Te envío las fotos?"></textarea>
         <div class="var-chips">${Object.keys(WA_FIELDS).map(k => `<button type="button" data-var="${k}">{${k}}</button>`).join("")}</div>
         <small class="muted">Toca un campo para insertarlo; se llena con los datos de cada cliente. No empieces ni termines el mensaje con un campo.</small></div>
-      <div><label class="lb" for="wtf2">Pie (opcional)</label><input class="in" id="wtf2" maxlength="60" placeholder="Casa Dorada · Responde SALIR para no recibir más"></div>
+      <div><label class="lb" for="wtf2">Pie (opcional)</label><input class="in" id="wtf2" maxlength="60" placeholder="${dcdMode() ? "Días con Dios" : "Casa Dorada"} · Responde SALIR para no recibir más"></div>
       <div><label class="lb">Botones de respuesta rápida (opcional, hasta 3)</label><div class="grid3"><input class="in wtq" maxlength="25" placeholder="Sí, quiero verlas" aria-label="Botón 1"><input class="in wtq" maxlength="25" placeholder="Ahora no" aria-label="Botón 2"><input class="in wtq" maxlength="25" aria-label="Botón 3"></div></div>
       <div class="grid2"><div><label class="lb" for="wtut">Botón con enlace (opcional)</label><input class="in" id="wtut" maxlength="25" placeholder="Ver tienda"></div><div><label class="lb" for="wtuu">Enlace</label><input class="in" id="wtuu" placeholder="https://casadorada.co"></div></div>
     </div><div class="wt-side"><label class="lb">Así se verá</label><div class="wa-prev" id="wtp"></div><small class="muted" style="display:block;margin-top:8px">Meta la revisa, normalmente en minutos. Las de Marketing tienen costo por mensaje en WhatsApp; las de Utilidad son más baratas pero solo para información de pedidos o cotizaciones, no promociones.</small></div></div></div>
@@ -3708,7 +3735,7 @@ function openTemplate(id) {
     e.preventDefault();
     const data = { name: $("#tn").value.trim(), key: $("#tk").value, text: $("#tt").value.trim(), waName: $("#twn").value.trim(), waLang: $("#twl").value.trim() || "es",
       waParams: $("#twp").value.split(",").map(s => s.trim().replace(/[{}]/g, "")).filter(Boolean), ...stamp() };
-    id ? await fb.update("templates/" + id, data) : await fb.add("templates", data);
+    id ? await fb.update("templates/" + id, data) : await fb.add("templates", { ...data, createdAt: Date.now(), ...(dcdMode() ? { dcd: true } : {}) });
     m.close(); toast("Plantilla guardada");
   };
   m.showModal();
@@ -3989,7 +4016,7 @@ function viewImportar(el) {
     const now = Date.now(), ops = [];
     const dcdPipe = pipes().find(p => /dias con dios/.test(norm(p.name)));
     for (const [id, c0] of contacts) {
-      const exists = byId(S.contacts, id);
+      const exists = byId(S.allContacts, id);
       let c = c0;
       if (c.dcd) { // Días con Dios: etiqueta y embudo; a los contactos que ya existen (clientes de Casa Dorada) no se les cambia su ficha de ventas
         const { dcd, segment, type, stage, ...rest } = c;
