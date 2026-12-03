@@ -1324,7 +1324,7 @@ Qué hacer:
 - A quien llega por primera vez: dale la bienvenida a la comunidad y envíale el enlace del plan con las recomendaciones.
 - Anima a quien va avanzando y a quien se atrasó, sin regañar.
 - Si comparte una petición de oración, recíbela con cariño, dile que Vale y Juli están orando por él o ella, y guárdala en la ficha como nota.
-- Preguntas sobre la Biblia: responde con sencillez y respeto, sin entrar en debates de doctrina; si es algo profundo, dile que Vale y Juli le responden.`;
+- Preguntas sobre la Biblia: respóndelas con sencillez, citando los versículos que ayuden, y orienta a la persona con amor. Sin debates de doctrina.`;
 const dcdName = () => ((S.ai || {}).dcd || {}).name || "Vale y Juli · asistente";
 function viewAsesora(el) {
   const a = S.ai || {}, adm = isAdmin(), dis = adm ? "" : "disabled";
