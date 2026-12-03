@@ -238,6 +238,9 @@ module.exports = function automatizaciones({ db, admin, send, waQrOn = async () 
         await send({ cref, contact: c, text, template: tpl, byName: "Envío automático del plan" });
         await cref.set({ tags: FV.arrayRemove(PEND), lastCampaignAt: now, autoPlanAt: now, autoPlanSkip: FV.delete() }, { merge: true });
         await cref.set({ tags: FV.arrayUnion(SENT) }, { merge: true });
+        // En el embudo de Días con Dios pasa a «Plan enviado» (si estaba en la primera etapa)
+        const pipe = ((((await db.doc("settings/pipelines").get()).data() || {}).list) || []).find(p => p && p.id === c.pipeline && /dias con dios/.test(norm(p.name)));
+        if (pipe && (pipe.stages || []).includes("Plan enviado") && (!c.stage || c.stage === pipe.stages[0])) await cref.set({ stage: "Plan enviado", stageAt: now }, { merge: true });
         await save({ nextAt: now + Math.round(45000 + rnd() * 45000), fails: 0, sent: FV.increment(1), lastAt: now });
         return "enviado";
       } catch (e) {
