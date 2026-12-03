@@ -3846,7 +3846,7 @@ const hk = v => norm(v).replace(/auto\W*$/, "").replace(/[^a-z0-9]/g, "");
 const COLMAP = {
   name: ["nombrecontacto", "contactopuertadeentrada", "nombre", "nombres", "nombrecompleto", "nombreyapellido"], company: ["nombredelhotel", "empresa", "nombreempresa", "proyecto"], cargo: ["cargo", "cargorolpublico"],
   phone: ["whatsapp", "telefonowhatsapppublico", "telefono", "celular", "numero", "numerodewhatsapp", "numerowhatsapp", "movil", "cel", "tel"], email: ["correo", "emailpublico"], city: ["ciudad"], stage: ["etapa", "etapapipeline", "estadocontacto", "estado"],
-  temperature: ["temperatura"], potential: ["potencial"], owner: ["responsable"], level: ["nivel"], nextDate: ["proxseguimiento"], lastContact: ["ultimocontacto"],
+  tagList: ["etiquetas", "etiqueta"], temperature: ["temperatura"], potential: ["potencial"], owner: ["responsable"], level: ["nivel"], nextDate: ["proxseguimiento"], lastContact: ["ultimocontacto"],
 };
 const OBS = ["obervacion1", "obervacion2", "observacion1", "observacion2", "notas", "notasresultado", "siguientepaso", "estadodeinvestigacion"];
 function cellIso(v) { if (typeof v === "number" && v > 30000 && v < 80000) return new Date(Math.round((v - 25569) * 864e5)).toISOString().slice(0, 10); const m = String(v).match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/); return m ? `${m[3]}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}` : String(v); }
@@ -3895,7 +3895,7 @@ export function parseWorkbook(rowsBySheet, opts = {}) {
 function viewImportar(el) {
   el.innerHTML = `<div class="page"><div class="page-head"><h1>Importar Excel</h1></div>
     <div class="card" style="padding:20px;display:grid;gap:12px;max-width:720px">
-      <div class="card soft" style="padding:12px 14px"><b>Lista de Días con Dios</b><p class="muted" style="margin:4px 0 0">Una hoja con columnas <b>Nombre</b> y <b>WhatsApp</b> (o Teléfono / Celular). Llama la hoja «Días con Dios»${dcdMode() ? " o cualquier nombre: el CRM está en modo Días con Dios" : ""}. Cada número queda con la etiqueta <b>Días con Dios</b>, listo para enviarle una difusión desde Campañas. Si ya existía (por ejemplo, un cliente de Casa Dorada), solo se le agrega la etiqueta.</p></div>
+      <div class="card soft" style="padding:12px 14px"><b>Lista de Días con Dios</b><p class="muted" style="margin:4px 0 0">Una hoja con columnas <b>Nombre</b> y <b>WhatsApp</b> (o Teléfono / Celular). Llama la hoja «Días con Dios»${dcdMode() ? " o cualquier nombre: el CRM está en modo Días con Dios" : ""}. Cada número queda con la etiqueta <b>Días con Dios</b> (y las de una columna <b>Etiquetas</b>, separadas por coma, si la pones), listo para enviarle una difusión desde Campañas. Si ya existía (por ejemplo, un cliente de Casa Dorada), solo se le agrega la etiqueta.</p></div>
       <p style="margin:0">Carga tu archivo <b>CasaDorada_CRM.xlsx</b> (en Google Drive: Archivo › Descargar › Microsoft Excel). Se importan las pestañas de prospectos y clientes; los datos que no tienen campo propio quedan en "Datos del Excel" dentro de cada ficha.</p>
       <p class="muted" style="margin:0">Los contactos con el mismo WhatsApp se unen en una sola ficha. Si vuelves a importar, se actualizan los que ya existen y no se borra nada.</p>
       ${isAdmin() ? `<label class="btn primary" style="justify-self:start">Elegir archivo<input type="file" id="xf" accept=".xlsx,.xls" hidden></label>` : '<p class="muted">Solo la administradora puede importar.</p>'}
@@ -3916,10 +3916,12 @@ function viewImportar(el) {
       let c = c0;
       if (c.dcd) { // Días con Dios: etiqueta y embudo; a los contactos que ya existen (clientes de Casa Dorada) no se les cambia su ficha de ventas
         const { dcd, segment, type, stage, ...rest } = c;
-        c = { ...rest, tags: [...new Set([...((exists && exists.tags) || []), "Días con Dios"])] };
+        const extraTags = String(rest.tagList || "").split(/[,;]/).map(t => t.trim()).filter(Boolean); delete rest.tagList;
+        c = { ...rest, tags: [...new Set([...((exists && exists.tags) || []), "Días con Dios", ...extraTags])] };
         if (!exists) Object.assign(c, { segment, type, ...(dcdPipe ? { pipeline: dcdPipe.id, stage: dcdPipe.stages[0] } : { stage: "Nuevo" }) });
         else { delete c.sourceSheet; if (exists.name) delete c.name; }
       }
+      if (c.tagList) { const t = String(c.tagList).split(/[,;]/).map(x => x.trim()).filter(Boolean); c = { ...c, tags: [...new Set([...((exists && exists.tags) || []), ...t])] }; delete c.tagList; }
       const data = JSON.parse(JSON.stringify({ ...c, ...stamp() }));
       if (!exists) Object.assign(data, { createdAt: now, stageAt: now, unread: 0 });
       ops.push({ op: "set", path: "contacts/" + id, data, merge: true });
