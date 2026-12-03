@@ -597,6 +597,18 @@ async function requireAdmin(req) {
   if (me.role !== "admin") throw new HttpsError("permission-denied", "Solo la administradora puede conectar canales.");
   return me;
 }
+// Foto de perfil de WhatsApp (Integraciones › WhatsApp): { accion: "ver" } o { accion: "cambiar", imagen: base64, tipo: "image/jpeg", linea? }
+const PERFIL_WA = require("./perfil-wa")({ GRAPH });
+exports.fotoWhatsApp = onCall({ region: REGION, invoker: "public", secrets: [WA_TOKEN] }, async req => {
+  await requireAdmin(req);
+  const d = req.data || {}, lines = await waLines();
+  const phoneId = d.linea && lines.some(l => String(l.id) === String(d.linea)) ? String(d.linea) : WA_PHONE_ID.value();
+  if (!phoneId) throw new HttpsError("failed-precondition", "La foto solo se cambia desde aquí con WhatsApp conectado por la API de Meta. Con código QR, cámbiala en la app de WhatsApp Business del celular.");
+  try {
+    if (d.accion === "cambiar") return await PERFIL_WA.cambiar({ token: WA_TOKEN.value(), phoneId, buf: Buffer.from(String(d.imagen || ""), "base64"), mime: String(d.tipo || "") });
+    return await PERFIL_WA.ver({ token: WA_TOKEN.value(), phoneId });
+  } catch (e) { throw new HttpsError("failed-precondition", "Meta no dejó cambiar la foto: " + e.message); }
+});
 exports.connectTelegram = onCall({ region: REGION, invoker: "public" }, async req => {
   await requireAdmin(req);
   const token = String((req.data || {}).token || "").trim();
