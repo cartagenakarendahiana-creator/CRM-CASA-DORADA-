@@ -3844,8 +3844,8 @@ const SHEET_SEG = { "prosp hoteles": ["Hoteles", "Prospecto"], "hoteles activos"
   "prosp servicio": ["Servicio", "Prospecto"], "servicio activos": ["Servicio", "Cliente"], "prosp dist": ["Distribución", "Prospecto"], "dist activos": ["Distribución", "Cliente"] };
 const hk = v => norm(v).replace(/auto\W*$/, "").replace(/[^a-z0-9]/g, "");
 const COLMAP = {
-  name: ["nombrecontacto", "contactopuertadeentrada"], company: ["nombredelhotel", "empresa", "nombreempresa", "proyecto"], cargo: ["cargo", "cargorolpublico"],
-  phone: ["whatsapp", "telefonowhatsapppublico"], email: ["correo", "emailpublico"], city: ["ciudad"], stage: ["etapa", "etapapipeline", "estadocontacto", "estado"],
+  name: ["nombrecontacto", "contactopuertadeentrada", "nombre", "nombres", "nombrecompleto", "nombreyapellido"], company: ["nombredelhotel", "empresa", "nombreempresa", "proyecto"], cargo: ["cargo", "cargorolpublico"],
+  phone: ["whatsapp", "telefonowhatsapppublico", "telefono", "celular", "numero", "numerodewhatsapp", "numerowhatsapp", "movil", "cel", "tel"], email: ["correo", "emailpublico"], city: ["ciudad"], stage: ["etapa", "etapapipeline", "estadocontacto", "estado"],
   temperature: ["temperatura"], potential: ["potencial"], owner: ["responsable"], level: ["nivel"], nextDate: ["proxseguimiento"], lastContact: ["ultimocontacto"],
 };
 const OBS = ["obervacion1", "obervacion2", "observacion1", "observacion2", "notas", "notasresultado", "siguientepaso", "estadodeinvestigacion"];
@@ -3857,25 +3857,27 @@ function stageFrom(v, type) {
   if (/cotiz/.test(s)) return "Cotización enviada"; if (/negoci/.test(s)) return "Negociación"; if (/ganad|cerrad/.test(s)) return "Ganado";
   if (/perdid|descart/.test(s)) return "Perdido"; if (/contact|reunion|demo|propuesta/.test(s)) return "Contactado"; return "Nuevo";
 }
-export function parseWorkbook(rowsBySheet) {
+export function parseWorkbook(rowsBySheet, opts = {}) {
   const out = new Map(), report = [];
   for (const [sheet, rows] of Object.entries(rowsBySheet)) {
-    const seg = SHEET_SEG[norm(sheet)];
+    // Listas de Días con Dios: una hoja con ese nombre, o cualquier hoja si el CRM está en modo Días con Dios
+    const dcd = /dias con dios/.test(norm(sheet)) || (!SHEET_SEG[norm(sheet)] && opts.dcd);
+    const seg = dcd ? ["Días con Dios", "Prospecto"] : SHEET_SEG[norm(sheet)];
     if (!seg) { report.push(`“${sheet}”: no es una hoja de contactos, se omitió`); continue; }
     let hi = -1, best = 0;
     for (let i = 0; i < Math.min(8, rows.length); i++) { const n = rows[i].filter(h => Object.values(COLMAP).flat().includes(hk(h))).length; if (n > best) { best = n; hi = i; } }
-    if (best < 2) { report.push(`“${sheet}”: no encontré los encabezados`); continue; }
+    if (best < (dcd ? 1 : 2)) { report.push(`“${sheet}”: no encontré los encabezados${dcd ? " (pon en la primera fila «Nombre» y «WhatsApp» o «Teléfono»)" : ""}`); continue; }
     const hdr = rows[hi].map(h => String(h).trim()), keys = hdr.map(hk);
     let n = 0;
     for (const row of rows.slice(hi + 1)) {
-      const c = { segment: seg[0], type: seg[1], sourceSheet: sheet, extra: {} }, obs = [];
+      const c = { segment: seg[0], type: seg[1], sourceSheet: sheet, extra: {}, ...(dcd ? { dcd: true } : {}) }, obs = [];
       keys.forEach((k, i) => {
         const raw = row[i]; if (raw === "" || raw == null) return;
         const field = Object.keys(COLMAP).find(f => COLMAP[f].includes(k));
         const v = ["nextDate", "lastContact"].includes(field) ? cellIso(raw) : String(raw).trim();
         if (field && c[field] == null) c[field] = v; else if (OBS.includes(k)) obs.push(v); else if (hdr[i]) c.extra[hdr[i].replace(/[▼⚡]/g, "").trim()] = typeof raw === "number" && /fecha|verificado/i.test(hdr[i]) ? cellIso(raw) : String(raw).trim();
       });
-      if (!c.name && !c.company) continue;
+      if (!c.name && !c.company && !(dcd && phoneId(c.phone))) continue;
       if (c.owner && ["alto", "medio", "bajo"].includes(norm(c.owner))) { c.potential = c.potential || c.owner; delete c.owner; }
       if (c.type === "Cliente" && c.stage) c.clientStatus = c.stage;
       c.stage = stageFrom(c.stage, c.type);
@@ -3893,6 +3895,7 @@ export function parseWorkbook(rowsBySheet) {
 function viewImportar(el) {
   el.innerHTML = `<div class="page"><div class="page-head"><h1>Importar Excel</h1></div>
     <div class="card" style="padding:20px;display:grid;gap:12px;max-width:720px">
+      <div class="card soft" style="padding:12px 14px"><b>Lista de Días con Dios</b><p class="muted" style="margin:4px 0 0">Una hoja con columnas <b>Nombre</b> y <b>WhatsApp</b> (o Teléfono / Celular). Llama la hoja «Días con Dios»${dcdMode() ? " o cualquier nombre: el CRM está en modo Días con Dios" : ""}. Cada número queda con la etiqueta <b>Días con Dios</b>, listo para enviarle una difusión desde Campañas. Si ya existía (por ejemplo, un cliente de Casa Dorada), solo se le agrega la etiqueta.</p></div>
       <p style="margin:0">Carga tu archivo <b>CasaDorada_CRM.xlsx</b> (en Google Drive: Archivo › Descargar › Microsoft Excel). Se importan las pestañas de prospectos y clientes; los datos que no tienen campo propio quedan en "Datos del Excel" dentro de cada ficha.</p>
       <p class="muted" style="margin:0">Los contactos con el mismo WhatsApp se unen en una sola ficha. Si vuelves a importar, se actualizan los que ya existen y no se borra nada.</p>
       ${isAdmin() ? `<label class="btn primary" style="justify-self:start">Elegir archivo<input type="file" id="xf" accept=".xlsx,.xls" hidden></label>` : '<p class="muted">Solo la administradora puede importar.</p>'}
@@ -3903,12 +3906,20 @@ function viewImportar(el) {
     if (typeof XLSX === "undefined") return info("No se pudo cargar el lector de Excel. Revisa tu conexión y recarga.");
     const wb = XLSX.read(await f.arrayBuffer());
     const rowsBy = {}; wb.SheetNames.forEach(n => rowsBy[n] = XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, defval: "", raw: true }));
-    const { contacts, report } = parseWorkbook(rowsBy);
+    const { contacts, report } = parseWorkbook(rowsBy, { dcd: dcdMode() });
     if (!await ask(`Se van a importar ${contacts.size} contactos:\n\n${report.join("\n")}\n\n¿Continuar?`, "Importar")) return;
     S.importMsg = "Importando…"; $("#xr").textContent = S.importMsg;
     const now = Date.now(), ops = [];
-    for (const [id, c] of contacts) {
+    const dcdPipe = pipes().find(p => /dias con dios/.test(norm(p.name)));
+    for (const [id, c0] of contacts) {
       const exists = byId(S.contacts, id);
+      let c = c0;
+      if (c.dcd) { // Días con Dios: etiqueta y embudo; a los contactos que ya existen (clientes de Casa Dorada) no se les cambia su ficha de ventas
+        const { dcd, segment, type, stage, ...rest } = c;
+        c = { ...rest, tags: [...new Set([...((exists && exists.tags) || []), "Días con Dios"])] };
+        if (!exists) Object.assign(c, { segment, type, ...(dcdPipe ? { pipeline: dcdPipe.id, stage: dcdPipe.stages[0] } : { stage: "Nuevo" }) });
+        else { delete c.sourceSheet; if (exists.name) delete c.name; }
+      }
       const data = JSON.parse(JSON.stringify({ ...c, ...stamp() }));
       if (!exists) Object.assign(data, { createdAt: now, stageAt: now, unread: 0 });
       ops.push({ op: "set", path: "contacts/" + id, data, merge: true });
