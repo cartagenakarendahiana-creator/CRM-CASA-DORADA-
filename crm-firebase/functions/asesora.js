@@ -624,6 +624,7 @@ async function handleInbound({ db, admin, cid, mid, apiKey, send, loadMedia, quo
     const lead = hasText && photos.length ? text + "\n\n" + photos[0].caption : "";
     const joined = !cat && hasText && photos.length && lead.length <= CAPTION_MAX && !saysNotAvailable(text);
     if ((hasText || cat) && !joined) await send({ cref, contact: fresh, text: outText, byName: aiName });
+    if (dcd && hasText && !joined) await cref.set({ dcdReplied: Date.now() }, { merge: true }); // Días con Dios le respondió: el chat queda en la comunidad
     if (catDoc) {
       try { await send({ cref, contact: fresh, text: `*Catálogo · Cama ${cat.label}*\n${catDoc.total} productos con fotos y precios`, document: { url: catDoc.url, filename: catDoc.filename }, byName: aiName }); }
       catch (e) { console.error("catálogo", e); tools.done.push("no pudo enviar el catálogo en PDF: " + (e.message || e)); }
