@@ -235,7 +235,7 @@ if (!fb.configured) {
 const APP_NAME = "House Chat";
 function renderLogin(err) {
   root.innerHTML = `<div class="login"><form class="card" id="lf">
-    <div class="brand login-brand"><img class="brand-logo" src="logo-hc.svg" alt=""><div><b>${APP_NAME}</b><small>CRM · ${esc(EMPRESA)}</small></div></div>
+    ${dcdMode() ? `<div class="brand login-brand dcd-word"><img src="logo-dcd-texto.png" alt="Días con Dios"></div>` : `<div class="brand login-brand"><img class="brand-logo" src="logo-hc.svg" alt=""><div><b>${APP_NAME}</b><small>CRM · ${esc(EMPRESA)}</small></div></div>`}
     <div><label class="lb" for="le">Correo</label><input class="in" id="le" type="email" autocomplete="username" required></div>
     <div><label class="lb" for="lp">Contraseña</label><input class="in" id="lp" type="password" autocomplete="current-password" required></div>
     <p id="lerr" style="margin:0;color:var(--red)">${esc(err || "")}</p>
@@ -265,14 +265,18 @@ const ownerOptions = () => (isAdmin() ? S.team.filter(u => u.active !== false).m
 // Lo que un asesor no ve: configuración, difusiones, promociones, formularios, anuncios, importar y exportar
 const ADMIN_ONLY = new Set(["lineabase", "segmentos", "listas", "ventacruzada", "carritos", "campanas", "promociones", "formularios", "anuncios", "captacion", "integraciones", "canales", "conectores", "apps", "asesora", "automatizaciones", "plantillas", "equipo", "importar", "exportar"]);
 // Modo Días con Dios (Configuración › Días con Dios): se ocultan Shopify, el catálogo y todo lo de ventas de Casa Dorada
-const dcdMode = () => (S.ai || {}).mode === "dcd";
+// Mientras carga la configuración se usa el último modo guardado en este navegador (por defecto Días con Dios),
+// así al recargar nunca aparece Casa Dorada ni un instante.
+const lsGet = k => { try { return localStorage.getItem(k); } catch { return null; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
+const dcdMode = () => S.aiLoaded ? (S.ai || {}).mode === "dcd" : (lsGet("crm-mode") || "dcd") === "dcd";
 const SALES_PAGES = new Set(["pedidos", "cotizaciones", "cartera", "carritos", "oportunidades", "reposicion", "productos", "promociones", "listas", "ventacruzada", "lineabase", "anuncios", "metricas"]);
 const isDcdContact = c => (c.tags || []).some(t => /dias con dios/.test(norm(t))) || /dias con dios/.test(norm((pipeOf(c) || {}).name));
 const DCD_COLOR = "#8a6a35"; // igual que en functions/canales.js
 const dcdCfg = () => (S.ai || {}).dcd || {};
 const brandLogo = () => dcdMode() ? dcdCfg().logo || "logo-dcd.png" : "logo-hc.svg";
 const brandName = () => dcdMode() ? "Días con Dios" : APP_NAME;
-const brandSub = () => dcdMode() ? APP_NAME : EMPRESA;
+const brandSub = () => dcdMode() ? "CRM" : EMPRESA;
 // En modo Días con Dios, Conversaciones solo muestra la comunidad (y los chats nuevos desde que se activó el modo)
 // …y todo chat con mensajes desde que se activó el modo (Casa Dorada está apagada), aunque antes haya hablado con la tienda
 // Solo los números nuevos (creados desde que se activó el modo) entran solos a la comunidad;
@@ -383,7 +387,8 @@ function startData() {
     S.unsubs.push(fb.watch("adSpend", l => { S.adSpend = Object.fromEntries(l.map(x => [x.id, x])); if (S.view === "anuncios") scheduleRender(); }, {}, () => { S.adSpend = {}; }));
   }
   S.unsubs.push(fb.watchDoc("settings/ventaCruzada", d => { S.cross = d || {}; if (S.view === "ventacruzada") scheduleRender(); }, () => { S.cross = {}; }));
-  S.unsubs.push(fb.watchDoc("settings/asesora", d => { S.ai = d || {}; scheduleRender(); }, () => { S.ai = {}; }));
+  S.unsubs.push(fb.watchDoc("settings/asesora", d => { S.ai = d || {}; S.aiLoaded = true;
+    lsSet("crm-mode", S.ai.mode === "dcd" ? "dcd" : "cd"); lsSet("crm-dcd-color", (S.ai.dcd || {}).color || ""); scheduleRender(); }, () => { S.ai = {}; }));
   S.unsubs.push(fb.watchDoc("settings/channels", d => { S.ch = d || {}; scheduleRender(); }, () => { S.ch = {}; }));
   // Estado del puente de WhatsApp por QR (solo la administradora puede leerlo); late cada minuto, así que solo redibuja Canales
   S.unsubs.push(fb.watchDoc("waqr/state", d => { S.waqr = d; if (S.view === "canales" || S.view === "integraciones") scheduleRender(); }, () => { S.waqr = null; }));
@@ -432,11 +437,11 @@ function renderShell() {
   const caret = active && document.activeElement.selectionStart;
   applyMode(); rescope(); unmixCd(); tagNewDcd(); ensureDcdPipe();
   const pend = pendingCount(), unread = S.contacts.filter(c => c.unread > 0 && inScope(c)).length;
-  document.title = unread ? `(${unread}) ${APP_NAME}` : APP_NAME; // la pestaña muestra cuántos chats tienen mensajes sin leer
+  document.title = unread ? `(${unread}) ${brandName()}` : brandName(); // la pestaña muestra cuántos chats tienen mensajes sin leer
   root.innerHTML = `<div class="app">
     <aside class="side" id="side">
       <div class="side-top">
-        ${dcdMode() && !dcdCfg().logo ? `<div class="brand dcd-word"><img src="logo-dcd-texto.png" alt="Días con Dios"><small>${esc(APP_NAME)}</small></div>` : `<div class="brand"><img class="brand-logo" src="${esc(brandLogo())}" alt=""><div><b>${esc(brandName())}</b><small>${esc(brandSub())}</small></div></div>`}
+        ${dcdMode() && !dcdCfg().logo ? `<div class="brand dcd-word"><img src="logo-dcd-texto.png" alt="Días con Dios"><small>CRM</small></div>` : `<div class="brand"><img class="brand-logo" src="${esc(brandLogo())}" alt=""><div><b>${esc(brandName())}</b><small>${esc(brandSub())}</small></div></div>`}
         <label class="side-search">${icon("buscar")}<input id="gsearch" placeholder="Buscar contacto" value="${esc(S.search)}" autocomplete="off"></label>
       </div>
       <nav class="nav">${NAV.map(([h, items]) => [h, items.filter(([k]) => canView(k))]).filter(([, items]) => items.length).map(([h, items]) => (h ? `<h4><button class="grp" data-grp="${h}" aria-expanded="${!navClosed(h)}">${h}${icon("chev")}</button></h4>` : "") + (h && navClosed(h) && !items.some(([k]) => navOn(k)) ? "" : items.map(([k, t]) =>

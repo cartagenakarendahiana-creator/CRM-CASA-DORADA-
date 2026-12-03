@@ -1323,3 +1323,5 @@ h2.sec-t+.chgrid,.wapanel+h2.sec-t{margin-top:26px}
 .dcd-word small{color:#968d7e;font-size:11px;letter-spacing:.04em;padding-left:4px}
 .dcd-word-sm{height:24px;width:auto}
 :root[data-mode="dcd"] .side-user b{color:#f3ead8}
+.login-brand.dcd-word{align-items:center}
+.login-brand.dcd-word img{height:56px}
