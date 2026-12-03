@@ -291,7 +291,7 @@ let dcdPipeAsked = false; const dcdMoved = new Set();
 function ensureDcdPipe() {
   if (!isAdmin() || !dcdMode() || !S.loaded.contacts || !(S.pipes || []).length) return;
   const pipe = pipes().find(p => /dias con dios/.test(norm(p.name)));
-  if (!pipe) { if (!dcdPipeAsked) { dcdPipeAsked = true; fb.set("settings/pipelines", { list: [...pipes(), { id: "dias_con_dios", name: "Días con Dios", stages: DCD_STAGES }].map(({ id, name, stages }) => ({ id, name, stages })), seeded: true }, { merge: true }).catch(e => console.warn("embudo días con dios", e)); } return; }
+  if (!pipe) { if (!dcdPipeAsked) { dcdPipeAsked = true; fb.set("settings/pipelines", { list: [...pipes(), { id: "dias_con_dios", name: "Días con Dios", stages: DCD_STAGES }].map(({ id, name, stages }) => ({ id, name, stages })), seeded: true }).catch(e => console.warn("embudo días con dios", e)); } return; }
   const move = S.contacts.filter(c => !dcdMoved.has(c.id) && (c.tags || []).some(t => /dias con dios/.test(norm(t))) && (c.pipeline || "ventas") !== pipe.id);
   move.forEach(c => dcdMoved.add(c.id));
   if (move.length) fb.batch(move.map(c => ({ op: "set", path: "contacts/" + c.id, merge: true, data: { pipeline: pipe.id,
