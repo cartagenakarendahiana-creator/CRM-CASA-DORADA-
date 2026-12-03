@@ -592,7 +592,8 @@ async function handleInbound({ db, admin, cid, mid, apiKey, send, loadMedia, quo
   tools.badText = badText;
   let res;
   // En Días con Dios no se le pasan las respuestas anteriores de la asesora de la tienda (si no, se disculpa por ellas)
-  const hist = dcd ? history.filter(m => !(m.dir === "out" && (m.ai || m.by === "asesora") && m.byName && m.byName !== aiName)) : history;
+  const since = contact.dcdSince || cfg.modeAt || 0; // lo anterior es de Casa Dorada: no se le pasa
+  const hist = dcd ? history.filter(m => (m.ts || 0) >= since && !(m.dir === "out" && (m.ai || m.by === "asesora") && m.byName && m.byName !== aiName)) : history;
   try { res = await think({ apiKey, cfg, contact, history: hist, tools }); }
   catch (e) {
     console.error("asesora", e);

@@ -270,7 +270,11 @@ const brandLogo = () => dcdMode() ? dcdCfg().logo || "logo-dcd.png" : "logo-hc.s
 const brandName = () => dcdMode() ? "Días con Dios" : APP_NAME;
 const brandSub = () => dcdMode() ? APP_NAME : EMPRESA;
 // En modo Días con Dios, Conversaciones solo muestra la comunidad (y los chats nuevos desde que se activó el modo)
-const inScope = c => !dcdMode() || isDcdContact(c) || (c.createdAt || 0) >= ((S.ai || {}).modeAt || Infinity);
+// …y todo chat con mensajes desde que se activó el modo (Casa Dorada está apagada), aunque antes haya hablado con la tienda
+const sinceMode = c => Math.max(c.createdAt || 0, c.lastInboundAt || 0, c.lastOutboundAt || 0) >= ((S.ai || {}).modeAt || Infinity);
+const inScope = c => !dcdMode() || isDcdContact(c) || sinceMode(c);
+// Desde cuándo el chat es de Días con Dios: lo anterior (Casa Dorada) no se mezcla; se ve solo si se pide
+const dcdSince = c => c.dcdSince || (S.ai || {}).modeAt || 0;
 function applyMode() {
   const r = document.documentElement;
   if (dcdMode()) { r.dataset.mode = "dcd"; r.style.setProperty("--dcd", /^#[0-9a-f]{6}$/i.test(dcdCfg().color || "") ? dcdCfg().color : DCD_COLOR); }
@@ -281,10 +285,10 @@ const dcdTagged = new Set();
 function tagNewDcd() {
   if (!isAdmin() || !dcdMode() || !(S.ai || {}).modeAt) return;
   const pipe = pipes().find(p => /dias con dios/.test(norm(p.name)));
-  const miss = S.contacts.filter(c => !dcdTagged.has(c.id) && (c.createdAt || 0) >= S.ai.modeAt && !isDcdContact(c));
+  const miss = S.contacts.filter(c => !dcdTagged.has(c.id) && sinceMode(c) && !isDcdContact(c));
   miss.forEach(c => dcdTagged.add(c.id));
   if (miss.length) fb.batch(miss.map(c => ({ op: "set", path: "contacts/" + c.id, merge: true,
-    data: { tags: [...new Set([...(c.tags || []), "Días con Dios"])], ...(pipe ? { pipeline: pipe.id, stage: pipe.stages[0], stageAt: Date.now() } : {}) } }))).catch(e => console.warn("días con dios", e));
+    data: { tags: [...new Set([...(c.tags || []), "Días con Dios"])], dcdSince: c.dcdSince || S.ai.modeAt, ...(pipe ? { pipeline: pipe.id, stage: pipe.stages[0], stageAt: Date.now() } : {}) } }))).catch(e => console.warn("días con dios", e));
 }
 const canView = k => (isAdmin() || !ADMIN_ONLY.has(k)) && !(dcdMode() && SALES_PAGES.has(k));
 function startData() {
@@ -1954,7 +1958,8 @@ function viewConv(el) {
         ${w.nolimit ? "" : `<span class="pill ${w.open ? "green" : "red"}">${w.open ? "Ventana abierta · cierra " + whenLabel(w.closesAt) : "Ventana cerrada"}</span>`}</div>
       ${aiBar(c)}
       <details class="aic-mob" ${S.aicOpen ? "open" : ""}><summary>${icon("asesora")}<b>Análisis con IA</b>${c.ai ? `<span class="aiprob ${probCls(c.ai.probabilidad)}">${c.ai.probabilidad}%</span><span class="aic-mob-next">${esc(c.ai.siguiente || "")}</span>` : `<span class="muted">${S.cpBusy === "an:" + c.id ? "analizando…" : "pendiente"}</span>`}</summary>${aiInsight(c)}</details>
-      <div class="msgs" id="msgs">${S.msgsMore ? '<button class="older" id="older">Cargar mensajes anteriores</button>' : ""}${chatHtml(S.msgs) || '<div class="daychip">Sin mensajes todavía</div>'}</div>
+      ${(() => { const cut = dcdMode() && !(S.showOld || {})[c.id] ? dcdSince(c) : 0, shown = cut ? S.msgs.filter(m => (m.ts || 0) >= cut) : S.msgs, hid = S.msgs.length - shown.length;
+        return `<div class="msgs" id="msgs">${hid ? `<button class="older" id="showOld">Ver ${hid} ${hid === 1 ? "mensaje anterior" : "mensajes anteriores"} de Casa Dorada</button>` : S.msgsMore && !cut ? '<button class="older" id="older">Cargar mensajes anteriores</button>' : ""}${chatHtml(shown) || '<div class="daychip">Sin mensajes de Días con Dios todavía</div>'}</div>`; })()}
       <div class="composer">
         ${canSend(c) && w.open ? `<div class="row"><button class="iconbtn cpic" id="cprod" type="button" aria-label="Enviar foto de un producto" title="Enviar foto de un producto">${icon("foto")}</button><textarea class="in" id="ctext" rows="1" placeholder="Escribe un mensaje por ${CHN[chOf(c)].label}">${esc(draftOf(c))}</textarea><button class="send" id="csend" aria-label="Enviar" title="Enviar">${icon("send")}</button></div>` : ""}
         ${canSend(c) && !w.open && chOf(c) === "whatsapp" ? `<div class="row"><select class="in" id="ctpl">${waTpls.map(t => `<option value="${t.id}">${esc(t.name)}</option>`).join("") || "<option value=''>No hay plantillas aprobadas</option>"}</select><button class="btn primary" id="ctplsend" ${waTpls.length ? "" : "disabled"}>Enviar plantilla</button></div>
@@ -1975,6 +1980,7 @@ function viewConv(el) {
   if (!c) return;
   const box = $("#msgs");
   if (S.keepScroll != null) { box.scrollTop = box.scrollHeight - S.keepScroll; S.keepScroll = null; } else box.scrollTop = box.scrollHeight;
+  if ($("#showOld")) $("#showOld").onclick = () => { S.showOld = { ...(S.showOld || {}), [c.id]: true }; renderShell(); };
   if ($("#older")) $("#older").onclick = () => { S.keepScroll = box.scrollHeight - box.scrollTop; S.msgLimit += 300; S.msgsFor = null; watchConv(c.id); };
   $("#cback").onclick = () => { S.convSel = null; go("conv"); };
   if ($("#csend")) $("#csend").onclick = async () => { const t = $("#ctext").value.trim(); if (!t) return; $("#csend").disabled = true; await sendText(c, t); setDraft(c, ""); $("#ctext").value = ""; };
@@ -3951,7 +3957,7 @@ function viewImportar(el) {
         const extraTags = String(rest.tagList || "").split(/[,;]/).map(t => t.trim()).filter(Boolean); delete rest.tagList;
         c = { ...rest, tags: [...new Set([...((exists && exists.tags) || []), "Días con Dios", ...extraTags])] };
         if (!exists) Object.assign(c, { segment, type, ...(dcdPipe ? { pipeline: dcdPipe.id, stage: dcdPipe.stages[0] } : { stage: "Nuevo" }) });
-        else { delete c.sourceSheet; if (exists.name) delete c.name; }
+        else { delete c.sourceSheet; if (exists.name) delete c.name; if (!exists.dcdSince && !isDcdContact(exists)) c.dcdSince = now; }
       }
       if (c.tagList) { const t = String(c.tagList).split(/[,;]/).map(x => x.trim()).filter(Boolean); c = { ...c, tags: [...new Set([...((exists && exists.tags) || []), ...t])] }; delete c.tagList; }
       const data = JSON.parse(JSON.stringify({ ...c, ...stamp() }));
