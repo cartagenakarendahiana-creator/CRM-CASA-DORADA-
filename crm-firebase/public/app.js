@@ -1324,10 +1324,18 @@ function viewAsesora(el) {
         `<label class="switch" style="margin-bottom:14px"><input type="checkbox" id="aen" ${a.enabled ? "checked" : ""} ${dis}> <span>Responder automáticamente los mensajes de todos los canales, las 24 horas</span></label>
         ${field("anm", "Nombre del agente", "Cómo se presenta en WhatsApp.", `<input class="in" id="anm" value="${esc(a.name || "Sofía")}" ${dis}>`)}
         ${field("aton", "Tono", "", `<input class="in" id="aton" value="${esc(a.tone || "cercano, amigable")}" placeholder="cercano, amigable" ${dis}>`)}
-        ${field("ain", "Instrucciones para atender", "Lo que el agente tiene que saber de tu negocio para atender como lo harías tú. Lo lee completo en cada conversación. Escribe un tema por párrafo, con una línea en blanco entre uno y otro.",
-          `<textarea class="in cfg-big" id="ain" rows="14" ${dis} placeholder="Cómo se vende en Casa Dorada: primero entiendo qué necesita la persona…">${esc(a.instructions || "")}</textarea>`, true)}
+        ${(() => { const t = S.ainTab || (a.mode === "dcd" ? "dcd" : "cd");
+          return field("ain", "Instrucciones para atender", "Lo que el agente tiene que saber para atender como lo harías tú. Lo lee completo en cada conversación. Escribe un tema por párrafo, con una línea en blanco entre uno y otro.",
+          `<div class="seg" style="margin:6px 0 8px;justify-self:start;width:fit-content"><button type="button" data-ain="cd" class="${t === "cd" ? "on" : ""}">Casa Dorada</button><button type="button" data-ain="dcd" class="${t === "dcd" ? "on" : ""}">Días con Dios</button></div>
+          <textarea class="in cfg-big" id="ain" rows="14" ${dis} style="${t === "cd" ? "" : "display:none"}" placeholder="Cómo se vende en Casa Dorada: primero entiendo qué necesita la persona…">${esc(a.instructions || "")}</textarea>
+          <textarea class="in cfg-big" id="ain2" rows="14" ${dis} style="${t === "dcd" ? "" : "display:none"}">${esc((a.dcd || {}).instructions || DCD_DEFAULT)}</textarea>
+          <small class="muted" id="ainNote">${t === "dcd" ? "Se usan con los chats de Días con Dios (y con todos cuando el modo Días con Dios está activo). El nombre, el logo y los colores están en la sección Días con Dios." : "Se usan con los chats de Casa Dorada."}</small>`, true); })()}
         ${field("amd", "Modelo de IA", "", `<select class="in" id="amd" ${dis}>${[["haiku", "Haiku 5.5 · rápido y económico (recomendado)"], ["sonnet", "Sonnet 5.5 · más inteligente"], ["opus", "Opus 5.5 · el más inteligente"]].map(([k, l]) => `<option value="${k}" ${(a.model || "haiku") === k ? "selected" : ""}>${l}</option>`).join("")}</select>`)}`);
-      onSave = () => save({ enabled: $("#aen").checked, name: $("#anm").value.trim() || "Sofía", tone: $("#aton").value.trim(), instructions: $("#ain").value.trim(), model: $("#amd").value });
+      onSave = () => save({ enabled: $("#aen").checked, name: $("#anm").value.trim() || "Sofía", tone: $("#aton").value.trim(), instructions: $("#ain").value.trim(), model: $("#amd").value,
+        dcd: { ...(a.dcd || {}), instructions: $("#ain2").value.trim() } });
+      setTimeout(() => $$("[data-ain]", el).forEach(b => b.onclick = () => { const t = b.dataset.ain; S.ainTab = t;
+        $$("[data-ain]", el).forEach(x => x.classList.toggle("on", x === b)); $("#ain").style.display = t === "cd" ? "" : "none"; $("#ain2").style.display = t === "dcd" ? "" : "none";
+        $("#ainNote").textContent = t === "dcd" ? "Se usan con los chats de Días con Dios (y con todos cuando el modo Días con Dios está activo). El nombre, el logo y los colores están en la sección Días con Dios." : "Se usan con los chats de Casa Dorada."; }));
     } else if (sec === "dcd") {
       const d = a.dcd || {}, mode = a.mode === "dcd" ? "dcd" : "cd";
       panel = card("Días con Dios", "Dos formas de hablar del agente: la de Casa Dorada (ventas) y la de Días con Dios (la comunidad de lectura bíblica).",
