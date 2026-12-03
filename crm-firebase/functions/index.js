@@ -701,6 +701,7 @@ exports.autoSinRespuesta = onSchedule({ schedule: "every 60 minutes", timeZone: 
 // Difusiones goteadas: cada minuto se envía el siguiente mensaje de cada difusión en curso (ver automatizaciones.js)
 exports.goteoDifusiones = onSchedule({ schedule: "every 1 minutes", timeZone: "America/Bogota", ...AUTO_OPTS, timeoutSeconds: 120 }, async () => {
   const r = await AUTO.dripTick(); if (r.length) console.log("difusiones", r);
+  const ap = await AUTO.autoPlanTick().catch(e => "error: " + e.message); if (ap === "enviado" || /falló|error/.test(ap)) console.log("plan automático", ap);
 });
 exports._dripTick = now => AUTO.dripTick(now); // para pruebas
 exports.runCampaign = onCall({ ...AUTO_OPTS, invoker: "public", timeoutSeconds: 540, memory: "512MiB" }, async req => {

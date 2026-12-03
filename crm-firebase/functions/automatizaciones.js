@@ -207,7 +207,51 @@ module.exports = function automatizaciones({ db, admin, send, waQrOn = async () 
     return out;
   }
 
-  return { onNewContact, onStageChange, onInbound, sweepNoReply, runCampaign, pauseCampaign, dripTick, runActions, nextAssignee };
+  // ---------- Días con Dios: envío automático del plan ----------
+  // settings/asesora.dcd.autoPlan = { on, text, template, nextAt, fails, sent, pausedReason }
+  // Cada minuto (de 8 a. m. a 8 p. m., uno cada 45 a 90 s): a un contacto con la etiqueta «Plan pendiente» le envía el mensaje con su nombre
+  // (texto si la ventana de 24 h está abierta, plantilla si no) y le cambia la etiqueta por «Plan enviado».
+  const PEND = "Plan pendiente", SENT = "Plan enviado";
+  async function autoPlanTick(now = Date.now(), rnd = Math.random) {
+    const sref = db.doc("settings/asesora"), ap = ((((await sref.get()).data() || {}).dcd) || {}).autoPlan || {};
+    if (!ap.on) return "apagado";
+    const h = hourBogota(now);
+    if (h < 8 || h >= 20) return "fuera de horario";
+    if ((ap.nextAt || 0) > now) return "esperando";
+    const FV = admin.firestore.FieldValue, waQr = await waQrOn();
+    const list = (await db.collection("contacts").where("tags", "array-contains", PEND).limit(40).get()).docs;
+    const save = patch => sref.set({ dcd: { autoPlan: patch } }, { merge: true });
+    for (const d of list) {
+      const c = d.data(), cref = d.ref;
+      if ((c.autoPlanSkip && c.autoPlanSkip.at > now - DAY)) continue; // ya se revisó hoy y no se le pudo enviar
+      const skip = reason => cref.set({ autoPlanSkip: { reason, at: now } }, { merge: true });
+      if (c.archived || c.optOut) { await cref.set({ tags: FV.arrayRemove(PEND), autoPlanSkip: { reason: "Pidió no recibir mensajes", at: now } }, { merge: true }); continue; }
+      const ch = chOf(c);
+      const windowOpen = ["telegram", "web"].includes(ch) || (ch === "whatsapp" && waQr) || now - (c.lastInboundAt || 0) < DAY;
+      const useTpl = ch === "whatsapp" && !windowOpen;
+      if (useTpl && !(ap.template && ap.template.name)) { await skip("Ventana cerrada y sin plantilla"); continue; }
+      if (useTpl && (c.lastCampaignAt || 0) > now - 3 * DAY) { await skip("Recibió otra difusión hace menos de 3 días"); continue; }
+      if (!useTpl && !ap.text) { await skip("Sin texto"); continue; }
+      const text = fill(ap.text, c, "Días con Dios").replace(/[ \t]+,/g, ",").replace(/,\s*,/g, ",");
+      const tpl = useTpl ? { ...ap.template, params: (ap.template.params || []).map(p => fill(p, c, "Días con Dios") || "bienvenido(a)") } : null;
+      try {
+        await send({ cref, contact: c, text, template: tpl, byName: "Envío automático del plan" });
+        await cref.set({ tags: FV.arrayRemove(PEND), lastCampaignAt: now, autoPlanAt: now, autoPlanSkip: FV.delete() }, { merge: true });
+        await cref.set({ tags: FV.arrayUnion(SENT) }, { merge: true });
+        await save({ nextAt: now + Math.round(45000 + rnd() * 45000), fails: 0, sent: FV.increment(1), lastAt: now });
+        return "enviado";
+      } catch (e) {
+        await skip("Falló: " + String(e.message || e).slice(0, 150));
+        const fails = (ap.fails || 0) + 1;
+        await save(fails >= 5 ? { on: false, fails: 0, pausedReason: "Se apagó solo: fallaron 5 envíos seguidos. Revisa la plantilla o la conexión de WhatsApp.", pausedAt: now }
+          : { fails, nextAt: now + 60000 });
+        return "falló";
+      }
+    }
+    return "sin pendientes";
+  }
+
+  return { onNewContact, onStageChange, onInbound, sweepNoReply, runCampaign, pauseCampaign, dripTick, runActions, nextAssignee, autoPlanTick };
 };
 module.exports.matches = matches;
 module.exports.fill = fill;
