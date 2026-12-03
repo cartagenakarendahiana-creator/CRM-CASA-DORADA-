@@ -1154,6 +1154,11 @@ function waApiPanel(ch, adm, hook) {
       ${tier ? `<p class="muted wp-tier">Límite de Meta: ${tier}</p>` : ""}
       <label class="wp-dest"><span>Destino de las conversaciones</span><select class="in" id="waDest" ${adm ? "" : "disabled"}>${pipes().map(p => `<option value="${p.id}" ${(ch.waPipeline || "ventas") === p.id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select></label></div>
     ${adm ? `<div class="wp-actions"><button class="btn" id="waCheck">Comprobar acceso a Meta</button></div>` : ""}
+    ${adm ? `<div class="wp-photo"><p class="eyebrow wp-eb">Foto de perfil de WhatsApp</p>
+      <div class="chrow" style="align-items:center;gap:14px;flex-wrap:wrap"><img id="waFotoImg" src="${esc((S.waFoto || {}).foto || "")}" alt="" style="width:72px;height:72px;border-radius:50%;object-fit:cover;background:var(--soft);border:1px solid var(--line)${(S.waFoto || {}).foto ? "" : ";visibility:hidden"}">
+        ${(ch.waLines || []).length ? `<select class="in" id="waFotoLn" style="max-width:220px"><option value="">Número principal</option>${ch.waLines.map(l => `<option value="${esc(l.id)}">${esc(l.name)}</option>`).join("")}</select>` : ""}
+        <label class="btn">Subir foto<input type="file" id="waFotoF" accept="image/jpeg,image/png" hidden></label><button class="btn" type="button" id="waFotoDcd">Usar el logo de Días con Dios</button></div>
+      <small class="muted" style="display:block;margin-top:6px">La ven todas las personas a las que les escribes desde este número, en la app de WhatsApp y en WhatsApp Web. Se recorta en círculo; usa una imagen cuadrada. Puede tardar unos minutos en verse.</small></div>` : ""}
     <details class="wp-how"><summary>Varias líneas de WhatsApp</summary>
       <div class="lines">${(ch.waLines || []).map((l, i) => `<div class="line-i"><span class="ln-n">${esc(l.name)}</span><span class="mono muted">${esc(l.number || "")}</span><span class="muted">${l.owner ? "→ " + esc(l.owner) : "sin responsable fijo"}</span>${adm ? `<button class="link" data-rmline="${i}">Quitar</button>` : ""}</div>`).join("")
         || '<p class="muted" style="margin:4px 0">Solo usas el número principal. Agrega otra línea si tienes más números en la misma cuenta de WhatsApp Business.</p>'}
@@ -1220,6 +1225,20 @@ function viewCanales(el) {
     </div></div>`;
   if (S.chAnchor && $("#" + S.chAnchor)) { const t = $("#" + S.chAnchor); S.chAnchor = null; t.scrollIntoView({ block: "start" }); t.classList.add("flash"); }
   if ($("#waDest")) $("#waDest").onchange = async e => { try { await fb.set("settings/channels", { waPipeline: e.target.value }); toast("Los chats nuevos de WhatsApp entrarán a " + e.target.selectedOptions[0].text); } catch (er) { toast("No se pudo guardar: " + errMsg(er)); } };
+  // Foto de perfil de WhatsApp: se lee una vez al abrir Canales; se recorta en cuadrado de 640 × 640 (lo que recomienda Meta)
+  if ($("#waFotoF") && !S.waFotoAsked) { S.waFotoAsked = true; fb.call("fotoWhatsApp", { accion: "ver" }).then(r => { S.waFoto = r; renderShell(); }).catch(() => {}); }
+  const subirFoto = src => { const img = new Image(); img.crossOrigin = "anonymous";
+    img.onload = async () => { const cv = document.createElement("canvas"); cv.width = cv.height = 640; const g = cv.getContext("2d"), k = Math.min(img.width, img.height);
+      g.fillStyle = "#fff"; g.fillRect(0, 0, 640, 640); g.drawImage(img, (img.width - k) / 2, (img.height - k) / 2, k, k, 0, 0, 640, 640);
+      const data = cv.toDataURL("image/jpeg", .9);
+      if (!await ask("¿Cambiar la foto de perfil de WhatsApp? La verán todos tus contactos de ese número.", "Cambiar foto")) return;
+      toast("Subiendo la foto a WhatsApp…");
+      try { const r = await fb.call("fotoWhatsApp", { accion: "cambiar", imagen: data.split(",")[1], tipo: "image/jpeg", linea: ($("#waFotoLn") || {}).value || "" });
+        S.waFoto = r && r.foto ? r : { foto: data }; toast("Foto de WhatsApp cambiada. Puede tardar unos minutos en verse."); renderShell(); }
+      catch (er) { toast(errMsg(er)); } };
+    img.onerror = () => toast("No se pudo leer esa imagen"); img.src = src; };
+  if ($("#waFotoF")) $("#waFotoF").onchange = e => { const f = e.target.files[0]; if (f) subirFoto(URL.createObjectURL(f)); };
+  if ($("#waFotoDcd")) $("#waFotoDcd").onclick = () => subirFoto("logo-dcd-perfil.jpg");
   if ($("#waCheck")) $("#waCheck").onclick = async e => { const b = e.currentTarget; b.disabled = true; b.textContent = "Comprobando…";
     try { const r = await fb.call("waStatus", {}); toast(r.meta === "ok" ? "Conexión con Meta confirmada" : "Meta reportó un problema: revisa los detalles"); }
     catch (er) { toast("No se pudo comprobar: " + errMsg(er)); } finally { b.disabled = false; b.textContent = "Comprobar acceso a Meta"; } };
