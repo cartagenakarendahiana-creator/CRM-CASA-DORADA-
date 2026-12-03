@@ -1325,6 +1325,23 @@ Qué hacer:
 - Anima a quien va avanzando y a quien se atrasó, sin regañar.
 - Si comparte una petición de oración, recíbela con cariño, dile que Vale y Juli están orando por él o ella, y guárdala en la ficha como nota.
 - Preguntas sobre la Biblia: respóndelas con sencillez, citando los versículos que ayuden, y orienta a la persona con amor. Sin debates de doctrina.`;
+const DCD_WELCOME = `Hola, {nombre}, ¿cómo estás?
+
+Gracias por seguir este camino y querer avanzar en tu relación con Dios. Es una alegría tenerte en la comunidad de Días con Dios.
+
+Aquí te envío tu plan de lectura bíblica gratis:
+https://claude.ai/artifact/4LE8bUeRjZw2KNdqJt1uGm
+
+Algunas recomendaciones para que te vaya muy bien:
+- Lee 3 capítulos al día y un salmo o un proverbio.
+- Cuando termines un capítulo, márcalo en el checklist.
+- Ábrelo siempre desde el mismo celular y el mismo navegador para no perder tu avance.
+- Si un día te atrasas, no pasa nada: sigue desde donde ibas.
+
+Cualquier cosa, escríbenos por aquí. Estamos orando por ti.
+
+Un abrazo,
+Vale y Juli`;
 const dcdName = () => ((S.ai || {}).dcd || {}).name || "Vale y Juli · asistente";
 function viewAsesora(el) {
   const a = S.ai || {}, adm = isAdmin(), dis = adm ? "" : "disabled";
@@ -1351,7 +1368,7 @@ function viewAsesora(el) {
           <small class="muted" id="ainNote">${t === "dcd" ? "Se usan con los chats de Días con Dios (y con todos cuando el modo Días con Dios está activo). El nombre, el logo y los colores están en la sección Días con Dios." : "Se usan con los chats de Casa Dorada."}</small>`, true); })()}
         ${field("amd", "Modelo de IA", "", `<select class="in" id="amd" ${dis}>${[["haiku", "Haiku 5.5 · rápido y económico (recomendado)"], ["sonnet", "Sonnet 5.5 · más inteligente"], ["opus", "Opus 5.5 · el más inteligente"]].map(([k, l]) => `<option value="${k}" ${(a.model || "haiku") === k ? "selected" : ""}>${l}</option>`).join("")}</select>`)}`);
       onSave = () => save({ enabled: $("#aen").checked, name: $("#anm").value.trim() || "Sofía", tone: $("#aton").value.trim(), instructions: $("#ain").value.trim(), model: $("#amd").value,
-        dcd: { ...(a.dcd || {}), instructions: $("#ain2").value.trim() } });
+        dcd: { instructions: $("#ain2").value.trim() } });
       setTimeout(() => $$("[data-ain]", el).forEach(b => b.onclick = () => { const t = b.dataset.ain; S.ainTab = t;
         $$("[data-ain]", el).forEach(x => x.classList.toggle("on", x === b)); $("#ain").style.display = t === "cd" ? "" : "none"; $("#ain2").style.display = t === "dcd" ? "" : "none";
         $("#ainNote").textContent = t === "dcd" ? "Se usan con los chats de Días con Dios (y con todos cuando el modo Días con Dios está activo). El nombre, el logo y los colores están en la sección Días con Dios." : "Se usan con los chats de Casa Dorada."; }));
@@ -1371,11 +1388,26 @@ function viewAsesora(el) {
         ${field("dcol", "Color", "", `<input class="in" type="color" id="dcol" value="${esc(/^#[0-9a-f]{6}$/i.test(d.color || "") ? d.color : DCD_COLOR)}" ${dis} style="max-width:90px;height:42px;padding:4px">`)}
         ${field("dwt", "Nombre en el chat de la web", "", `<input class="in" id="dwt" value="${esc(d.webTitle || "Días con Dios")}" ${dis}>`)}
         ${field("dwg", "Saludo del chat de la web", "", `<input class="in" id="dwg" value="${esc(d.webGreeting || "¡Hola! 🙌 Bienvenido a Días con Dios. ¿En qué te podemos acompañar?")}" ${dis}>`)}
+        ${(() => { const ap = d.autoPlan || {}, pend = S.contacts.filter(c => (c.tags || []).includes("Plan pendiente")), waTpls = S.templates.filter(t => t.waName);
+          const skipped = pend.filter(c => c.autoPlanSkip && c.autoPlanSkip.at > Date.now() - 864e5);
+          return `<h3 style="margin:22px 0 4px">Envío automático del plan</h3>
+          <p class="muted" style="margin:0 0 10px">El CRM le envía solo este mensaje, con su nombre, a cada contacto con la etiqueta <b>Plan pendiente</b>. Sale de a poco (uno cada 45 a 90 segundos, de 8 a. m. a 8 p. m.) y a quien ya lo recibió le cambia la etiqueta por <b>Plan enviado</b>, para que no le llegue dos veces.</p>
+          <label class="switch" style="margin-bottom:10px"><input type="checkbox" id="apOn" ${ap.on ? "checked" : ""} ${dis}> <span><b>Enviar el plan automáticamente</b></span></label>
+          <div class="camp-k" style="margin-bottom:10px"><div><b>${pend.length}</b>pendientes</div><div><b>${ap.sent || 0}</b>enviados</div><div><b>${skipped.length}</b>no se pudo hoy</div></div>
+          ${ap.pausedReason && !ap.on ? `<div class="banner warn" style="margin-bottom:10px">${esc(ap.pausedReason)}</div>` : ""}
+          ${skipped.length ? `<small class="muted" style="display:block;margin-bottom:10px">No se pudo: ${esc([...new Set(skipped.map(c => c.autoPlanSkip.reason))].join(" · "))}. Se vuelve a intentar mañana.</small>` : ""}
+          ${field("apTx", "Mensaje", "Usa {nombre} para el nombre de cada persona. Se envía así a quienes te escribieron en las últimas 24 horas.", `<textarea class="in cfg-big" id="apTx" rows="12" ${dis}>${esc(ap.text || DCD_WELCOME)}</textarea>`, true)}
+          ${field("apTp", "Plantilla de WhatsApp para los demás", waTpls.length ? "WhatsApp solo deja escribir con una plantilla aprobada a quien no te ha escrito en 24 horas." : "No tienes plantillas con «Nombre en Meta». Créala en Plantillas.",
+            `<select class="in" id="apTp" ${dis}><option value="">Sin plantilla: solo a quienes tienen la ventana abierta</option>${waTpls.map(t => `<option value="${t.id}" ${ap.template && ap.template.name === t.waName ? "selected" : ""}>${esc(t.name)} (${esc(t.waName)})${t.waStatus && t.waStatus !== "APPROVED" ? " · " + esc(t.waStatus) : ""}</option>`).join("")}</select>`)}`; })()}
         <p class="muted" style="margin:6px 0 0">En modo Días con Dios, Conversaciones muestra solo los chats de la comunidad (etiqueta o embudo Días con Dios). Los chats nuevos que lleguen en ese modo quedan en la comunidad.</p>`);
       let logo = d.logo || "";
-      onSave = () => { const toDcd = ($("[name=amode]:checked", el) || {}).value === "dcd";
+      onSave = async () => { const toDcd = ($("[name=amode]:checked", el) || {}).value === "dcd";
+        const pendN = S.contacts.filter(c => (c.tags || []).includes("Plan pendiente") && !c.optOut).length;
+        if ($("#apOn").checked && !(d.autoPlan || {}).on && !await ask(`Se enviará el plan, con su nombre, a ${pendN} contactos con la etiqueta «Plan pendiente», de a poco y solo de 8 a. m. a 8 p. m. (unas ${Math.max(1, Math.round(pendN * 67 / 3600))} horas). También a los que reciban esa etiqueta después. ¿Encender el envío automático?`, "Encender")) return;
         return save({ mode: toDcd ? "dcd" : "cd", ...(toDcd && (a.mode !== "dcd" || !a.modeAt) ? { modeAt: Date.now() } : {}),
-          dcd: { name: $("#dnm").value.trim() || "Vale y Juli · asistente", instructions: $("#din").value.trim(), logo, color: $("#dcol").value, webTitle: $("#dwt").value.trim(), webGreeting: $("#dwg").value.trim() } },
+          dcd: { name: $("#dnm").value.trim() || "Vale y Juli · asistente", instructions: $("#din").value.trim(), logo, color: $("#dcol").value, webTitle: $("#dwt").value.trim(), webGreeting: $("#dwg").value.trim(),
+            autoPlan: (() => { const t = S.templates.find(x => x.id === $("#apTp").value); const on = $("#apOn").checked;
+              return { on, text: $("#apTx").value.trim(), template: t ? { name: t.waName, lang: t.waLang || "es", params: (t.waParams || []).map(p => "{" + p + "}") } : null, ...(on ? { pausedReason: "", fails: 0 } : {}) }; })() } },
           toDcd ? "Modo Días con Dios activado" : "Guardado"); };
       setTimeout(() => {
         if ($("#dlogoX")) $("#dlogoX").onclick = () => { logo = ""; $("#dlogoP").src = "logo-dcd.png"; };
