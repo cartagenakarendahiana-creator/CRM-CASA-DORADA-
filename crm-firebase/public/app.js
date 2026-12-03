@@ -275,7 +275,9 @@ const brandName = () => dcdMode() ? "Días con Dios" : APP_NAME;
 const brandSub = () => dcdMode() ? APP_NAME : EMPRESA;
 // En modo Días con Dios, Conversaciones solo muestra la comunidad (y los chats nuevos desde que se activó el modo)
 // …y todo chat con mensajes desde que se activó el modo (Casa Dorada está apagada), aunque antes haya hablado con la tienda
-const sinceMode = c => Math.max(c.createdAt || 0, c.lastInboundAt || 0, c.lastOutboundAt || 0) >= ((S.ai || {}).modeAt || Infinity);
+// Solo los números nuevos (creados desde que se activó el modo) entran solos a la comunidad;
+// un cliente de Casa Dorada que escribe ahora no se mezcla (si es de la comunidad, se importa o se etiqueta a mano).
+const sinceMode = c => (c.createdAt || 0) >= ((S.ai || {}).modeAt || Infinity);
 const inScope = c => !dcdMode() || isDcdContact(c) || sinceMode(c);
 // Desde cuándo el chat es de Días con Dios: lo anterior (Casa Dorada) no se mezcla; se ve solo si se pide
 const dcdSince = c => c.dcdSince || (S.ai || {}).modeAt || 0;
@@ -292,11 +294,28 @@ function ensureDcdPipe() {
   if (!isAdmin() || !dcdMode() || !S.loaded.contacts || !(S.pipes || []).length) return;
   const pipe = pipes().find(p => /dias con dios/.test(norm(p.name)));
   if (!pipe) { if (!dcdPipeAsked) { dcdPipeAsked = true; fb.set("settings/pipelines", { list: [...pipes(), { id: "dias_con_dios", name: "Días con Dios", stages: DCD_STAGES }].map(({ id, name, stages }) => ({ id, name, stages })), seeded: true }).catch(e => console.warn("embudo días con dios", e)); } return; }
-  const move = S.contacts.filter(c => !dcdMoved.has(c.id) && (c.tags || []).some(t => /dias con dios/.test(norm(t))) && (c.pipeline || "ventas") !== pipe.id);
+  const move = S.contacts.filter(c => !dcdMoved.has(c.id) && !cdUnmixed.has(c.id) && (c.tags || []).some(t => /dias con dios/.test(norm(t))) && (c.pipeline || "ventas") !== pipe.id);
   move.forEach(c => dcdMoved.add(c.id));
   if (move.length) fb.batch(move.map(c => ({ op: "set", path: "contacts/" + c.id, merge: true, data: { pipeline: pipe.id,
     stage: (c.tags || []).includes("Plan enviado") && pipe.stages.includes("Plan enviado") ? "Plan enviado" : pipe.stages[0], stageAt: Date.now(),
     cdPipeline: c.pipeline || "ventas", cdStage: c.stage || "Nuevo" } }))).catch(e => console.warn("días con dios", e));
+}
+// Antes se etiquetaban como Días con Dios los clientes de Casa Dorada que escribieron después de activar el modo.
+// Se les quita la etiqueta y vuelven a su embudo de Casa Dorada, salvo que sean de la comunidad
+// (vienen del Excel de Días con Dios o tienen etiqueta de plan).
+const DCD_XLS = ["Iglesia", "Fuente", "Compras", "Plan enviado"];
+const isDcdMember = c => (c.tags || []).some(t => ["Plan pendiente", "Plan enviado"].includes(t)) || norm(c.segment || "") === "dias con dios"
+  || DCD_XLS.some(k => c.extra && c.extra[k] != null && c.extra[k] !== "");
+const cdUnmixed = new Set();
+function unmixCd() {
+  if (!isAdmin() || !dcdMode() || !S.loaded.contacts || !(S.pipes || []).length) return;
+  const dp = pipes().find(p => /dias con dios/.test(norm(p.name)));
+  const back = S.contacts.filter(c => !cdUnmixed.has(c.id) && c.dcdSince && (c.createdAt || 0) < c.dcdSince
+    && (c.tags || []).some(t => /dias con dios/.test(norm(t))) && !isDcdMember(c));
+  back.forEach(c => cdUnmixed.add(c.id));
+  if (back.length) fb.batch(back.map(c => { const onDcd = dp && c.pipeline === dp.id;
+    return { op: "set", path: "contacts/" + c.id, merge: true, data: { tags: (c.tags || []).filter(t => !/dias con dios/.test(norm(t))), dcdSince: 0,
+      ...(onDcd || c.cdPipeline ? { pipeline: c.cdPipeline || "ventas", stage: c.cdStage || "Nuevo", stageAt: Date.now() } : {}) } }; })).catch(e => console.warn("casa dorada", e));
 }
 // Los chats nuevos que llegaron en modo Días con Dios quedan en la comunidad (etiqueta y embudo), para que sigan ahí al volver a Casa Dorada
 const dcdTagged = new Set();
@@ -392,7 +411,7 @@ function renderShell() {
   const keepScroll = $(".view") ? $(".view").scrollTop : 0;
   const active = document.activeElement && document.activeElement.id;
   const caret = active && document.activeElement.selectionStart;
-  applyMode(); tagNewDcd(); ensureDcdPipe();
+  applyMode(); unmixCd(); tagNewDcd(); ensureDcdPipe();
   const pend = pendingCount(), unread = S.contacts.filter(c => c.unread > 0 && inScope(c)).length;
   document.title = unread ? `(${unread}) ${APP_NAME}` : APP_NAME; // la pestaña muestra cuántos chats tienen mensajes sin leer
   root.innerHTML = `<div class="app">
