@@ -105,8 +105,8 @@ const STAGES = ["Nuevo", "Contactado", "Catálogo enviado", "Cotización enviada
 const DEFAULT_PIPE = { id: "ventas", name: "Ventas", stages: STAGES };
 // Submenú del Embudo: un acceso por cada embudo (Ventas, Línea Hotelera, Distribuidores…)
 function subPipes() {
-  const cur = (S.embF || {}).pipe || "ventas";
-  return `<div class="subnav">${pipes().map(p => `<button data-pipego="${esc(p.id)}" class="${p.id === cur ? "on" : ""}">${esc(p.name)}<span class="count soft">${S.contacts.filter(c => !c.archived && (c.pipeline || "ventas") === p.id).length}</span></button>`).join("")}</div>`;
+  const cur = (S.embF || {}).pipe || viewPipes()[0].id;
+  return `<div class="subnav">${viewPipes().map(p => `<button data-pipego="${esc(p.id)}" class="${p.id === cur ? "on" : ""}">${esc(p.name)}<span class="count soft">${S.contacts.filter(c => !c.archived && (c.pipeline || "ventas") === p.id).length}</span></button>`).join("")}</div>`;
 }
 // Embudos que trae House Chat (se crean una vez si no existen; la administradora puede renombrarlos o borrarlos)
 const BASE_PIPES = [
@@ -124,6 +124,10 @@ async function seedPipes(d) {
   catch (e) { console.warn("embudos", e); }
 }
 const pipes = () => { const l = (S.pipes && S.pipes.length ? S.pipes : [DEFAULT_PIPE]); return l.some(p => p.id === "ventas") ? l : [DEFAULT_PIPE, ...l]; };
+// Embudos que se muestran: en modo Días con Dios solo el de la comunidad (los de Casa Dorada se ocultan, no se borran).
+// keep: el embudo actual de un contacto o formulario, para que su selector no mienta
+const viewPipes = keep => { if (!dcdMode()) return pipes(); const d = pipes().filter(p => /dias con dios/.test(norm(p.name)));
+  if (!d.length) return pipes(); return keep && !d.some(p => p.id === keep.id) ? [keep, ...d] : d; };
 const pipeOf = c => pipes().find(p => p.id === ((c && c.pipeline) || "ventas")) || pipes()[0];
 const stagesOf = c => pipeOf(c).stages;
 const allStages = () => [...new Set(pipes().flatMap(p => p.stages))];
@@ -724,7 +728,7 @@ function openCampaign(id, preset) {
       <div class="mb">
         <div><label class="lb" for="cpn">Nombre</label><input class="in" id="cpn" value="${esc(cp.name)}" required placeholder="Ej: Sábanas nuevas para hoteles" ${locked ? "disabled" : ""}></div>
         <fieldset class="fs"><legend>A quién</legend><div class="grid2">
-          ${sel("segment", SEGMENTS, "Todos los segmentos")}${pipes().length > 1 ? sel("pipeline", pipes().map(p => [p.id, "Embudo " + p.name]), "Todos los embudos") : ""}${sel("stage", allStages(), "Todas las etapas")}${sel("type", ["Prospecto", "Cliente"], "Prospectos y clientes")}
+          ${sel("segment", SEGMENTS, "Todos los segmentos")}${viewPipes().length > 1 ? sel("pipeline", viewPipes().map(p => [p.id, "Embudo " + p.name]), "Todos los embudos") : ""}${sel("stage", allStages(), "Todas las etapas")}${sel("type", ["Prospecto", "Cliente"], "Prospectos y clientes")}
           ${sel("temperature", TEMPS, "Cualquier temperatura")}${sel("owner", team, "Cualquier responsable")}${sel("channel", Object.keys(CHN).map(k => [k, CHN[k].label]), "Todos los canales")}
           ${sel("tag", tags, "Cualquier etiqueta")}${(S.segments || []).length ? sel("segmentId", S.segments.map(x => [x.id, "Segmento: " + x.name]), "Sin segmento") : ""}
           <div><input class="in" type="number" min="0" data-cf="quietDays" value="${cp.filter.quietDays || ""}" placeholder="Sin hablar hace… días" ${locked ? "disabled" : ""}></div></div></fieldset>
@@ -834,7 +838,7 @@ function openForm(id) {
         <fieldset class="fs"><legend>Qué pasa con cada envío</legend><div class="grid2">
           <div><label class="lb" for="fsg">Segmento</label><select class="in" id="fsg">${SEGMENTS.map(x => `<option ${f.segment === x ? "selected" : ""}>${x}</option>`).join("")}</select></div>
           <div><label class="lb" for="fow">Responsable</label><select class="in" id="fow"><option value="">Sin asignar</option><option value="rotar" ${f.owner === "rotar" ? "selected" : ""}>Por turnos entre asesores</option>${team.map(t => `<option ${f.owner === t ? "selected" : ""}>${esc(t)}</option>`).join("")}</select></div>
-          ${pipes().length > 1 ? `<div><label class="lb" for="fpi">Embudo</label><select class="in" id="fpi">${pipes().map(p => `<option value="${p.id}" ${p.id === pipe.id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select></div>` : ""}
+          ${viewPipes().length > 1 ? `<div><label class="lb" for="fpi">Embudo</label><select class="in" id="fpi">${viewPipes(pipe).map(p => `<option value="${p.id}" ${p.id === pipe.id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select></div>` : ""}
           <div><label class="lb" for="fst">Etapa</label><select class="in" id="fst">${pipe.stages.filter(x => x !== "Ganado" && x !== "Perdido").map(x => `<option ${f.stage === x ? "selected" : ""}>${esc(x)}</option>`).join("")}</select></div>
           <div><label class="lb" for="ftg">Etiquetas</label><input class="in" id="ftg" value="${esc((f.tags || []).join(", "))}"></div>
           <div><label class="lb" for="fbt">Texto del botón</label><input class="in" id="fbt" value="${esc(f.button)}"></div>
@@ -1156,7 +1160,7 @@ function waApiPanel(ch, adm, hook) {
     <p class="eyebrow wp-eb">Número conectado${(ch.waLines || []).length ? ` · ${(ch.waLines || []).length + 1} líneas` : ""}</p>
     <div class="wp-num"><div class="wp-num-h"><b class="tabnum">${esc(w.phone || "Número principal")}</b><span class="pill ${ok ? "green" : ""}">${ok ? "Conexión configurada" : "Sin comprobar"}</span>${w.name ? `<small class="muted">${esc(w.name)}</small>` : ""}</div>
       ${tier ? `<p class="muted wp-tier">Límite de Meta: ${tier}</p>` : ""}
-      <label class="wp-dest"><span>Destino de las conversaciones</span><select class="in" id="waDest" ${adm ? "" : "disabled"}>${pipes().map(p => `<option value="${p.id}" ${(ch.waPipeline || "ventas") === p.id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select></label></div>
+      <label class="wp-dest"><span>Destino de las conversaciones</span><select class="in" id="waDest" ${adm ? "" : "disabled"}>${viewPipes(pipes().find(p => p.id === (ch.waPipeline || "ventas"))).map(p => `<option value="${p.id}" ${(ch.waPipeline || "ventas") === p.id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select></label></div>
     ${adm ? `<div class="wp-actions"><button class="btn" id="waCheck">Comprobar acceso a Meta</button></div>` : ""}
     ${adm ? `<div class="wp-photo"><p class="eyebrow wp-eb">Foto de perfil de WhatsApp</p>
       <div class="chrow" style="align-items:center;gap:14px;flex-wrap:wrap"><img id="waFotoImg" src="${esc((S.waFoto || {}).foto || "")}" alt="" style="width:72px;height:72px;border-radius:50%;object-fit:cover;background:var(--soft);border:1px solid var(--line)${(S.waFoto || {}).foto ? "" : ";visibility:hidden"}">
@@ -2039,7 +2043,7 @@ async function moveStage(c, stage) {
 function stageSheet(c) {
   const m = $("#modal"), cur = c.stage || "Nuevo";
   m.innerHTML = `<div class="mh"><h2>${esc(contactName(c))}</h2><button class="iconbtn" id="sx" aria-label="Cerrar">✕</button></div>
-    <div class="mb">${pipes().length > 1 ? `<div><label class="lb" for="spipe">Embudo</label><select class="in" id="spipe">${pipes().map(p => `<option value="${p.id}" ${p.id === pipeOf(c).id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select></div>` : ""}
+    <div class="mb">${viewPipes(pipeOf(c)).length > 1 ? `<div><label class="lb" for="spipe">Embudo</label><select class="in" id="spipe">${viewPipes(pipeOf(c)).map(p => `<option value="${p.id}" ${p.id === pipeOf(c).id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select></div>` : ""}
       <p class="eyebrow" style="margin:0">Mover a la etapa</p>
       <div class="stage-pick">${stagesOf(c).map(st => `<button class="btn ${st === cur ? "on" : ""}" data-st="${st}">${st === cur ? "✓ " : ""}${st}</button>`).join("")}</div>
       ${c.company && c.name ? `<p class="muted" style="margin:0">${esc(c.company)}</p>` : ""}${c.lostReason && cur === "Perdido" ? `<p class="muted" style="margin:0">Motivo: ${esc(c.lostReason)}</p>` : ""}</div>
@@ -2113,7 +2117,7 @@ const orderTotals = () => { if (_ordSumRef !== S.orders) { _ordSumRef = S.orders
 function viewEmbudo(el) {
   const f = S.embF || {}, q = norm(f.q || ""), more = S.embMore || (S.embMore = {}), sel = S.embSel || (S.embSel = new Set()), adm = isAdmin();
   const base = S.contacts.filter(c => !c.archived);
-  const pipe = pipes().find(p => p.id === f.pipe) || pipes()[0];
+  const pipe = viewPipes().find(p => p.id === f.pipe) || viewPipes()[0];
   const qv = {}; S.quotes.forEach(x => { if (["Enviada", "Aceptada", "Borrador"].includes(x.status)) qv[x.contactId] = (qv[x.contactId] || 0) + (x.total || 0); });
   const ot = orderTotals(), val = c => ot[c.id] || qv[c.id] || 0;
   let inPipe = base.filter(c => pipeOf(c).id === pipe.id && (!f.seg || c.segment === f.seg) && (!f.owner || c.owner === f.owner));
@@ -2145,7 +2149,7 @@ function viewEmbudo(el) {
     <div class="page-head emb-head"><h1>Embudo</h1><span class="spacer"></span>
       ${adm ? `<button class="btn" data-goto="automatizaciones">${icon("automatizaciones")}Automatizar</button><button class="btn" data-goto="importar">${icon("exportar")}Importar</button>
       <button class="btn" id="pipesBtn">${icon("ajustes")}Ajustes</button>` : ""}</div>
-    <div class="emb-tabs"><div class="segctl">${pipes().map(p => `<button class="${p.id === pipe.id ? "on" : ""}" data-pipe="${p.id}">${esc(p.name)}</button>`).join("")}</div>
+    <div class="emb-tabs"><div class="segctl">${viewPipes().map(p => `<button class="${p.id === pipe.id ? "on" : ""}" data-pipe="${p.id}">${esc(p.name)}</button>`).join("")}</div>
       ${adm ? `<button class="btn icon-only" id="pipeAdd" title="Nuevo embudo" aria-label="Nuevo embudo">+</button>` : ""}</div>
     <div class="emb-filters"><label class="emb-search">${icon("buscar")}<input id="eq" placeholder="Buscar nombre, teléfono, mensaje" value="${esc(f.q || "")}" autocomplete="off"></label>
       <div class="kchips">${CHIPS.map(([k, t, fn]) => `<button class="${chip[0] === k ? "on" : ""}" data-chip="${k}">${t}${k ? ` <span class="tabnum">${inPipe.filter(fn).length}</span>` : ""}</button>`).join("")}
@@ -2264,14 +2268,16 @@ const C_FIELDS = [
   ["Seguimiento", [["nextDate", "Próx. seguimiento", "date"], ["nextAction", "Qué hacer"], ["obs", "Observaciones", "textarea"]]],
 ];
 function openContact(id) {
-  const c = id ? byId(S.contacts, id) : { stage: "Nuevo", type: "Prospecto", segment: "Hoteles", owner: S.me.name };
+  const dp = dcdMode() && viewPipes()[0];
+  const c = id ? byId(S.contacts, id) : dp && /dias con dios/.test(norm(dp.name)) ? { stage: dp.stages[0], pipeline: dp.id, tags: ["Días con Dios"], type: "Prospecto", segment: "Días con Dios", owner: S.me.name }
+    : { stage: "Nuevo", type: "Prospecto", segment: "Hoteles", owner: S.me.name };
   if (id && !c) return toast("Ese contacto ya no existe.");
   const m = $("#modal");
   const field = ([k, label, t]) => {
     const v = t === "tags" ? (c[k] || []).join(", ") : c[k] ?? "";
     if (t === "pipes") {
-      if (pipes().length < 2) return "";
-      return `<div><label class="lb" for="cf_${k}">${label}</label><select class="in" id="cf_${k}" data-k="${k}">${pipes().map(p => `<option value="${p.id}" ${pipeOf(c).id === p.id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select></div>`;
+      if (viewPipes(pipeOf(c)).length < 2) return "";
+      return `<div><label class="lb" for="cf_${k}">${label}</label><select class="in" id="cf_${k}" data-k="${k}">${viewPipes(pipeOf(c)).map(p => `<option value="${p.id}" ${pipeOf(c).id === p.id ? "selected" : ""}>${esc(p.name)}</option>`).join("")}</select></div>`;
     }
     if (Array.isArray(t) || t === "team" || t === "stages") {
       const opts = t === "team" ? ownerOptions() : t === "stages" ? stagesOf(c) : t;
@@ -3113,7 +3119,7 @@ function openSegment(id) {
           <div><label class="lb" for="sg_minSpent">Gasto total (mínimo $)</label><input class="in" id="sg_minSpent" type="number" min="0" value="${r.minSpent || ""}"></div>
           <div><label class="lb" for="sg_boughtWithinDays">Compró en los últimos (días)</label><input class="in" id="sg_boughtWithinDays" type="number" min="0" value="${r.boughtWithinDays || ""}"></div>
           <div><label class="lb" for="sg_notBoughtDays">No compra hace más de (días)</label><input class="in" id="sg_notBoughtDays" type="number" min="0" value="${r.notBoughtDays || ""}"></div>
-          <div><label class="lb" for="sg_pipeline">Embudo</label>${sel("pipeline", pipes().map(p => [p.id, p.name]), "Cualquiera")}</div>
+          <div><label class="lb" for="sg_pipeline">Embudo</label>${sel("pipeline", viewPipes().map(p => [p.id, p.name]), "Cualquiera")}</div>
           <div><label class="lb" for="sg_stage">Etapa</label>${sel("stage", [...new Set(pipes().flatMap(p => p.stages))].map(x => [x, x]), "Cualquiera")}</div>
           <div><label class="lb" for="sg_origin">Cómo llegó</label>${sel("origin", Object.entries(SEG_ORIGIN), "Cualquiera")}</div>
           <div><label class="lb" for="sg_channel">Canal</label>${sel("channel", Object.entries(CHN).map(([k, v]) => [k, v.label]), "Cualquiera")}</div>
