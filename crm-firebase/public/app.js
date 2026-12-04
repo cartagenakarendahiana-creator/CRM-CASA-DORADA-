@@ -284,7 +284,7 @@ const brandSub = () => dcdMode() ? "CRM" : EMPRESA;
 const sinceMode = c => (c.createdAt || 0) >= ((S.ai || {}).modeAt || Infinity);
 // Chats a los que ya respondió Días con Dios: se quedan en la comunidad aunque fueran clientes de Casa Dorada
 const dcdTalked = c => !!c.dcdReplied;
-const inScope = c => !dcdMode() || isDcdContact(c) || sinceMode(c) || dcdTalked(c);
+const inScope = c => !dcdMode() || isDcdMember(c) || (isDcdContact(c) && !c.dcdSince);
 // Desde cuándo el chat es de Días con Dios: lo anterior (Casa Dorada) no se mezcla; se ve solo si se pide
 const dcdSince = c => c.dcdSince || (S.ai || {}).modeAt || 0;
 function applyMode() {
@@ -320,7 +320,7 @@ const cdUnmixed = new Set();
 function unmixCd() {
   if (!isAdmin() || !dcdMode() || !S.loaded.contacts || !(S.pipes || []).length) return;
   const dp = pipes().find(p => /dias con dios/.test(norm(p.name)));
-  const back = S.allContacts.filter(c => !cdUnmixed.has(c.id) && c.dcdSince && (c.createdAt || 0) < c.dcdSince
+  const back = S.allContacts.filter(c => !cdUnmixed.has(c.id) && c.dcdSince
     && (c.tags || []).some(t => /dias con dios/.test(norm(t))) && !isDcdMember(c));
   back.forEach(c => cdUnmixed.add(c.id));
   if (back.length) fb.batch(back.map(c => { const onDcd = dp && c.pipeline === dp.id;
@@ -351,7 +351,7 @@ const dcdTagged = new Set();
 function tagNewDcd() {
   if (!isAdmin() || !dcdMode() || !(S.ai || {}).modeAt) return;
   const pipe = pipes().find(p => /dias con dios/.test(norm(p.name)));
-  const miss = S.allContacts.filter(c => !dcdTagged.has(c.id) && (sinceMode(c) || dcdTalked(c)) && !isDcdContact(c));
+  const miss = S.allContacts.filter(c => !dcdTagged.has(c.id) && dcdTalked(c) && !isDcdContact(c));
   miss.forEach(c => dcdTagged.add(c.id));
   if (miss.length) fb.batch(miss.map(c => ({ op: "set", path: "contacts/" + c.id, merge: true,
     data: { tags: [...new Set([...(c.tags || []), "Días con Dios"])], dcdSince: c.dcdSince || S.ai.modeAt, ...(pipe ? { pipeline: pipe.id, stage: pipe.stages[0], stageAt: Date.now() } : {}) } }))).catch(e => console.warn("días con dios", e));
