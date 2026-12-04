@@ -173,6 +173,7 @@ module.exports = function automatizaciones({ db, admin, send, waQrOn = async () 
     try {
       await send({ cref: contactRef, contact: c, text, template: tpl, byName: "Campaña · " + (camp.name || ""), campaign: cref.id });
       await contactRef.set({ lastCampaignAt: Date.now() }, { merge: true });
+      if (camp.dcdPlan) { const FV = admin.firestore.FieldValue; await contactRef.set({ tags: FV.arrayRemove("Plan pendiente"), autoPlanAt: Date.now() }, { merge: true }); await contactRef.set({ tags: FV.arrayUnion("Plan enviado") }, { merge: true }); }
       await rref.set({ status: "enviado", at: Date.now() }, { merge: true });
       return "enviado";
     } catch (e) {
