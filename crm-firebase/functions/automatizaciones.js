@@ -21,8 +21,16 @@ function fill(text, c, empresa) {
 const chOf = c => c.lastChannel || (c.phone ? "whatsapp" : "web");
 
 // ¿El contacto cumple el filtro de una campaña? (también lo usa la app para contar destinatarios)
+// Contacto que vino del Excel de Días con Dios: marcado al importar (dcdExcel) o con datos que solo trae ese Excel
+// (columna Iglesia o Plan enviado, segmento Días con Dios o etiqueta «Plan pendiente»).
+const normTxt = s => String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
+function isDcdExcel(c) {
+  const x = c.extra || {}, has = k => x[k] != null && x[k] !== "";
+  return !!c.dcdExcel || normTxt(c.segment) === "dias con dios" || has("Iglesia") || has("Plan enviado") || (c.tags || []).includes("Plan pendiente") || !!c.autoPlanAt; // autoPlanAt: ya se le envió el plan (estaba pendiente)
+}
 function matches(c, f = {}) {
   if (c.archived || c.optOut) return false;
+  if (f.dcdExcel && !isDcdExcel(c)) return false;
   if (f.segment && c.segment !== f.segment) return false;
   if (f.stage && (c.stage || "Nuevo") !== f.stage) return false;
   if (f.type && c.type !== f.type) return false;
@@ -173,7 +181,7 @@ module.exports = function automatizaciones({ db, admin, send, waQrOn = async () 
     try {
       await send({ cref: contactRef, contact: c, text, template: tpl, byName: "Campaña · " + (camp.name || ""), campaign: cref.id });
       await contactRef.set({ lastCampaignAt: Date.now() }, { merge: true });
-      if (camp.dcdPlan) { const FV = admin.firestore.FieldValue; await contactRef.set({ tags: FV.arrayRemove("Plan pendiente"), autoPlanAt: Date.now() }, { merge: true }); await contactRef.set({ tags: FV.arrayUnion("Plan enviado") }, { merge: true }); }
+      if (camp.dcdPlan && (c.tags || []).includes("Plan pendiente")) { const FV = admin.firestore.FieldValue; await contactRef.set({ tags: FV.arrayRemove("Plan pendiente"), autoPlanAt: Date.now() }, { merge: true }); await contactRef.set({ tags: FV.arrayUnion("Plan enviado") }, { merge: true }); }
       await rref.set({ status: "enviado", at: Date.now() }, { merge: true });
       return "enviado";
     } catch (e) {
@@ -258,4 +266,5 @@ module.exports = function automatizaciones({ db, admin, send, waQrOn = async () 
   return { onNewContact, onStageChange, onInbound, sweepNoReply, runCampaign, pauseCampaign, dripTick, runActions, nextAssignee, autoPlanTick };
 };
 module.exports.matches = matches;
+module.exports.isDcdExcel = isDcdExcel;
 module.exports.fill = fill;
