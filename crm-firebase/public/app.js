@@ -313,8 +313,8 @@ function ensureDcdPipe() {
 // Antes se etiquetaban como Días con Dios los clientes de Casa Dorada que escribieron después de activar el modo.
 // Se les quita la etiqueta y vuelven a su embudo de Casa Dorada, salvo que sean de la comunidad
 // (vienen del Excel de Días con Dios o tienen etiqueta de plan).
-const DCD_XLS = ["Iglesia", "Fuente", "Compras", "Plan enviado"];
-const isDcdMember = c => dcdTalked(c) || (c.tags || []).some(t => ["Plan pendiente", "Plan enviado"].includes(t)) || norm(c.segment || "") === "dias con dios"
+const DCD_XLS = ["Iglesia", "Plan enviado"];
+const isDcdMember = c => dcdTalked(c) || !!c.dcdExcel || !!c.autoPlanAt || (c.tags || []).includes("Plan pendiente") || norm(c.segment || "") === "dias con dios"
   || DCD_XLS.some(k => c.extra && c.extra[k] != null && c.extra[k] !== "");
 const cdUnmixed = new Set();
 function unmixCd() {
@@ -748,8 +748,12 @@ function openRule(id, seed) {
 
 // ======================= Campañas =======================
 const DAYMS = 864e5;
+// Igual que isDcdExcel en functions/automatizaciones.js
+const isDcdExcel = c => { const x = c.extra || {}, has = k => x[k] != null && x[k] !== "";
+  return !!c.dcdExcel || norm(c.segment || "") === "dias con dios" || has("Iglesia") || has("Plan enviado") || (c.tags || []).includes("Plan pendiente") || !!c.autoPlanAt; };
 function campMatch(c, f = {}) {
   if (c.archived || c.optOut) return false;
+  if (f.dcdExcel && !isDcdExcel(c)) return false;
   if (f.segment && c.segment !== f.segment) return false;
   if (f.stage && (c.stage || "Nuevo") !== f.stage) return false;
   if (f.type && c.type !== f.type) return false;
@@ -788,9 +792,9 @@ function viewCampanas(el) {
   const st = s => ({ borrador: '<span class="pill">Borrador</span>', enviando: '<span class="pill amber">Enviando de a poco…</span>', pausada: '<span class="pill red">Pausada</span>', enviada: '<span class="pill green">Enviada</span>' }[s] || "");
   el.innerHTML = `<div class="page"><div class="page-head"><h1>Campañas</h1><span class="sub">Mensajes a un grupo de clientes, con resultados.</span><span class="spacer"></span>
       ${adm ? '<button class="btn primary" id="newCamp">+ Nueva campaña</button>' : ""}</div>
-    ${dcdMode() && adm ? (() => { const ap = dcdCfg().autoPlan || {}, comm = S.contacts.filter(c => (c.tags || []).some(t => /dias con dios/.test(norm(t))) && !c.optOut).length;
+    ${dcdMode() && adm ? (() => { const ap = dcdCfg().autoPlan || {}, comm = S.allContacts.filter(c => isDcdExcel(c) && !c.optOut && !c.archived).length;
       return `<div class="card" style="padding:16px 18px;margin-bottom:16px;display:flex;gap:14px;align-items:center;flex-wrap:wrap;border-left:4px solid var(--dcd)">
-        <div style="flex:1;min-width:220px"><b>🙏 Bienvenida a Días con Dios</b><p class="muted" style="margin:4px 0 0">El mensaje de bienvenida con el plan de lectura, con el nombre de cada persona, a la comunidad (${comm} contactos). Antes de enviar puedes revisar el texto y a quién le llega.${ap.template && ap.template.name ? "" : " Sin plantilla aprobada solo les llega a quienes te escribieron en las últimas 24 horas."}</p></div>
+        <div style="flex:1;min-width:220px"><b>🙏 Bienvenida a Días con Dios</b><p class="muted" style="margin:4px 0 0">El mensaje de bienvenida con el plan de lectura, con el nombre de cada persona, a los contactos de tu Excel de Días con Dios (${comm}). Antes de enviar puedes revisar el texto y a quién le llega.${ap.template && ap.template.name ? "" : " Sin plantilla aprobada solo les llega a quienes te escribieron en las últimas 24 horas."}</p></div>
         <button class="btn primary" id="dcdCamp">${icon("send")}Preparar envío</button></div>`; })() : ""}
     ${list.length ? `<div class="table-wrap"><table class="t"><thead><tr><th>Campaña</th><th>Estado</th><th>Fecha</th><th class="num">Destinatarios</th><th class="num">Enviados</th><th class="num">Respondieron</th><th class="num">Omitidos / fallidos</th></tr></thead><tbody>
       ${list.map(cp => { const s = campStats(cp); return `<tr data-cp="${cp.id}"><td><b>${esc(cp.name)}</b></td><td>${st(cp.status)}</td><td>${cp.sentAt ? fmtDT(cp.sentAt) : cp.createdAt ? fmtDT(cp.createdAt) : ""}</td>
@@ -799,15 +803,17 @@ function viewCampanas(el) {
     <p class="muted" style="font-size:12.5px;margin-top:14px">WhatsApp solo permite escribir libremente a quien te escribió en las últimas 24 h; a los demás se les envía una <b>plantilla aprobada por Meta</b>. Messenger e Instagram no permiten mensajes promocionales fuera de esas 24 h. Telegram y el chat web no tienen ese límite.</p></div>`;
   if ($("#newCamp")) $("#newCamp").onclick = () => openCampaign(null);
   if ($("#dcdCamp")) $("#dcdCamp").onclick = () => { const ap = dcdCfg().autoPlan || {};
-    openCampaign(null, { tag: "Días con Dios" }, { name: "Bienvenida a Días con Dios", text: ap.text || DCD_WELCOME, template: ap.template && ap.template.name ? ap.template : null, dcdPlan: true }); };
+    openCampaign(null, { dcdExcel: true }, { name: "Bienvenida a Días con Dios", text: ap.text || DCD_WELCOME, template: ap.template && ap.template.name ? ap.template : null, dcdPlan: true }); };
   $$("[data-cp]", el).forEach(tr => tr.onclick = () => openCampaign(tr.dataset.cp));
 }
 function openCampaign(id, preset, init) {
   const base = id ? byId(S.campaigns, id) : null;
-  const cp = base ? JSON.parse(JSON.stringify(base)) : { name: preset && preset.stage ? "Mensaje a " + preset.stage : preset && preset.segmentId ? "Mensaje a " + ((byId(S.segments || [], preset.segmentId) || {}).name || "segmento") : "", filter: { ...(preset || {}) }, text: "", template: null, status: "borrador", ...(init || {}) };
+  const cp0 = base ? JSON.parse(JSON.stringify(base)) : null;
+  const cp = cp0 || { name: preset && preset.stage ? "Mensaje a " + preset.stage : preset && preset.segmentId ? "Mensaje a " + ((byId(S.segments || [], preset.segmentId) || {}).name || "segmento") : "", filter: { ...(preset || {}) }, text: "", template: null, status: "borrador", ...(init || {}) };
   const m = $("#modal"), adm = isAdmin(), locked = cp.status !== "borrador";
+  if (dcdMode() && !locked) cp.filter = { ...cp.filter, dcdExcel: true };
   const waTpls = S.templates.filter(t => t.waName), team = S.team.filter(u => u.active !== false).map(u => u.name);
-  const tags = [...new Set(S.contacts.flatMap(c => c.tags || []))].sort();
+  const tags = [...new Set(S.contacts.filter(c => !dcdMode() || isDcdExcel(c)).flatMap(c => c.tags || []))].sort();
   const sel = (k, opts, ph) => `<select class="in" data-cf="${k}" ${locked ? "disabled" : ""}><option value="">${ph}</option>${opts.map(o => { const [v, l] = Array.isArray(o) ? o : [o, o]; return `<option value="${esc(v)}" ${String(cp.filter[k] ?? "") === String(v) ? "selected" : ""}>${esc(l)}</option>`; }).join("")}</select>`;
   let unsub = null;
   const draw = () => {
@@ -815,7 +821,7 @@ function openCampaign(id, preset, init) {
     m.innerHTML = `<form id="cpf"><div class="mh"><h2>${id ? esc(cp.name) : "Nueva campaña"}</h2><button class="iconbtn" type="button" id="cpx" aria-label="Cerrar">✕</button></div>
       <div class="mb">
         <div><label class="lb" for="cpn">Nombre</label><input class="in" id="cpn" value="${esc(cp.name)}" required placeholder="Ej: Sábanas nuevas para hoteles" ${locked ? "disabled" : ""}></div>
-        <fieldset class="fs"><legend>A quién</legend><div class="grid2">
+        <fieldset class="fs"><legend>A quién</legend>${cp.filter.dcdExcel ? '<p class="muted" style="margin:0 0 8px">🙏 Solo los contactos del <b>Excel de Días con Dios</b>. Puedes filtrar más abajo.</p>' : ""}<div class="grid2">
           ${sel("segment", SEGMENTS, "Todos los segmentos")}${viewPipes().length > 1 ? sel("pipeline", viewPipes().map(p => [p.id, "Embudo " + p.name]), "Todos los embudos") : ""}${sel("stage", allStages(), "Todas las etapas")}${sel("type", ["Prospecto", "Cliente"], "Prospectos y clientes")}
           ${sel("temperature", TEMPS, "Cualquier temperatura")}${sel("owner", team, "Cualquier responsable")}${sel("channel", Object.keys(CHN).map(k => [k, CHN[k].label]), "Todos los canales")}
           ${sel("tag", tags, "Cualquier etiqueta")}${(S.segments || []).length ? sel("segmentId", S.segments.map(x => [x.id, "Segmento: " + x.name]), "Sin segmento") : ""}
@@ -4071,7 +4077,7 @@ function viewImportar(el) {
       if (c.dcd) { // Días con Dios: etiqueta y embudo; a los contactos que ya existen (clientes de Casa Dorada) no se les cambia su ficha de ventas
         const { dcd, segment, type, stage, ...rest } = c;
         const extraTags = String(rest.tagList || "").split(/[,;]/).map(t => t.trim()).filter(Boolean); delete rest.tagList;
-        c = { ...rest, tags: [...new Set([...((exists && exists.tags) || []), "Días con Dios", ...extraTags])] };
+        c = { ...rest, dcdExcel: true, tags: [...new Set([...((exists && exists.tags) || []), "Días con Dios", ...extraTags])] };
         if (!exists) Object.assign(c, { segment, type, ...(dcdPipe ? { pipeline: dcdPipe.id, stage: dcdPipe.stages[0] } : { stage: "Nuevo" }) });
         else { delete c.sourceSheet; if (exists.name) delete c.name; if (!exists.dcdSince && !isDcdContact(exists)) c.dcdSince = now; }
       }
