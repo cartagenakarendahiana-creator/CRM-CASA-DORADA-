@@ -17,6 +17,7 @@ const CHANNELS = {
 const DAY = 24 * 3600 * 1000;
 
 module.exports = function canales({ db, admin, GRAPH, fetchFn = (...a) => fetch(...a) }) {
+  const IG_GRAPH = "https://graph.instagram.com/v21.0";
   let cache = null, cacheAt = 0;
   async function privateCfg(fresh) {
     if (!fresh && cache && Date.now() - cacheAt < 60000) return cache;
@@ -91,11 +92,14 @@ module.exports = function canales({ db, admin, GRAPH, fetchFn = (...a) => fetch(
       if (!out.ok) throw new Error(out.description || "Telegram rechazó el mensaje.");
       id = "tg" + out.result.message_id;
     } else if (ch === "messenger" || ch === "instagram") {
-      const cfg = (await privateCfg()).meta || {};
-      if (!cfg.pageToken) throw new Error("Messenger e Instagram no están conectados.");
+      const pc = await privateCfg(), cfg = pc.meta || {}, ig = ch === "instagram" && pc.igLogin && pc.igLogin.token ? pc.igLogin : null;
+      if (!ig && !cfg.pageToken) throw new Error(ch === "instagram" ? "Instagram no está conectado." : "Messenger no está conectado.");
       const post = async message => {
-        const r = await fetchFn(`${GRAPH}/me/messages?access_token=${encodeURIComponent(cfg.pageToken)}`, { method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ recipient: { id: extId }, messaging_type: "RESPONSE", message }) });
+        const r = ig
+          ? await fetchFn(`${IG_GRAPH}/me/messages`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + ig.token },
+            body: JSON.stringify({ recipient: { id: extId }, message }) })
+          : await fetchFn(`${GRAPH}/me/messages?access_token=${encodeURIComponent(cfg.pageToken)}`, { method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ recipient: { id: extId }, messaging_type: "RESPONSE", message }) });
         const out = await r.json().catch(() => ({}));
         if (!r.ok) throw new Error((out.error && out.error.message) || "Meta rechazó el mensaje.");
         return out.message_id;
@@ -156,16 +160,17 @@ module.exports = function canales({ db, admin, GRAPH, fetchFn = (...a) => fetch(
   // ---------- Messenger e Instagram (llegan por el mismo webhook de Meta) ----------
   async function metaProfile(id, channel) {
     try {
-      const cfg = (await privateCfg()).meta || {};
+      const pc = await privateCfg(), cfg = pc.meta || {}, ig = channel === "instagram" && pc.igLogin && pc.igLogin.token ? pc.igLogin : null;
       const fields = channel === "instagram" ? "name,username" : "first_name,last_name";
-      const p = await (await fetchFn(`${GRAPH}/${id}?fields=${fields}&access_token=${encodeURIComponent(cfg.pageToken || "")}`)).json();
+      const p = await (await fetchFn(ig ? `${IG_GRAPH}/${id}?fields=${fields}&access_token=${encodeURIComponent(ig.token)}`
+        : `${GRAPH}/${id}?fields=${fields}&access_token=${encodeURIComponent(cfg.pageToken || "")}`)).json();
       return p.name || p.username || [p.first_name, p.last_name].filter(Boolean).join(" ") || "";
     } catch { return ""; }
   }
   async function metaEvents(body) {
     const channel = body.object === "instagram" ? "instagram" : "messenger";
-    const cfg = (await privateCfg()).meta || {};
-    const own = new Set([cfg.pageId, cfg.igId].filter(Boolean).map(String));
+    const pc = await privateCfg(), cfg = pc.meta || {};
+    const own = new Set([cfg.pageId, cfg.igId, pc.igLogin && pc.igLogin.userId].filter(Boolean).map(String));
     for (const entry of body.entry || []) {
       for (const ev of entry.messaging || []) {
         const m = ev.message;
@@ -193,6 +198,29 @@ module.exports = function canales({ db, admin, GRAPH, fetchFn = (...a) => fetch(
     await db.doc("settings/channels").set({ messenger: { on: true, pageName: page.name, comments, at: Date.now() }, instagram: { on: !!ig, at: Date.now() } }, { merge: true });
     cache = null;
     return { pageName: page.name, instagram: !!ig, subscribed: !!sub.success, comments };
+  }
+
+  // ---------- Instagram sin página de Facebook (API de Instagram con inicio de sesión de Instagram) ----------
+  // Token de la cuenta profesional (60 días; se renueva solo cada semana) y la clave secreta de la app de Instagram,
+  // con la que Meta firma los avisos de mensajes nuevos.
+  async function connectInstagram({ token, appSecret }) {
+    const me = await (await fetchFn(`${IG_GRAPH}/me?fields=user_id,username,name&access_token=${encodeURIComponent(token)}`)).json().catch(() => ({}));
+    if (!me.user_id && !me.id) throw new Error("El token de Instagram no es válido: " + ((me.error && me.error.message) || "revisa que lo copiaste completo."));
+    const sub = await (await fetchFn(`${IG_GRAPH}/me/subscribed_apps?subscribed_fields=messages&access_token=${encodeURIComponent(token)}`, { method: "POST" })).json().catch(() => ({}));
+    await db.doc("private/channels").set({ igLogin: { token, appSecret: appSecret || "", userId: String(me.user_id || me.id), username: me.username || "", tokenAt: Date.now() } }, { merge: true });
+    await db.doc("settings/channels").set({ instagram: { on: true, via: "instagram", username: me.username || "", subscribed: !!sub.success, at: Date.now() } }, { merge: true });
+    cache = null;
+    return { username: me.username || me.name || "", subscribed: !!sub.success, error: sub.error && sub.error.message };
+  }
+  async function refreshInstagram(now = Date.now()) {
+    const ig = (await privateCfg(true)).igLogin;
+    if (!ig || !ig.token || now - (ig.tokenAt || 0) < 7 * 864e5) return "sin cambios";
+    const r = await (await fetchFn(`${IG_GRAPH.replace(/\/v[\d.]+$/, "")}/refresh_access_token?grant_type=ig_refresh_token&access_token=${encodeURIComponent(ig.token)}`)).json().catch(() => ({}));
+    if (!r.access_token) { await db.doc("settings/channels").set({ instagram: { tokenError: (r.error && r.error.message) || "No se pudo renovar el acceso", tokenErrorAt: now } }, { merge: true }); return "falló"; }
+    await db.doc("private/channels").set({ igLogin: { token: r.access_token, tokenAt: now } }, { merge: true });
+    await db.doc("settings/channels").set({ instagram: { tokenError: "", renewedAt: now } }, { merge: true });
+    cache = null;
+    return "renovado";
   }
 
   // ---------- Chat web ----------
@@ -247,6 +275,6 @@ module.exports = function canales({ db, admin, GRAPH, fetchFn = (...a) => fetch(
     return res.json({ ok: true, ts });
   }
 
-  return { CHANNELS, ingest, deliver, windowOpen, waQrOn, telegramUpdate, connectTelegram, metaEvents, connectMeta, webchat, privateCfg, tgSecret };
+  return { CHANNELS, ingest, deliver, windowOpen, waQrOn, telegramUpdate, connectTelegram, metaEvents, connectMeta, connectInstagram, refreshInstagram, webchat, privateCfg, tgSecret };
 };
 module.exports.CHANNELS = CHANNELS;
