@@ -788,17 +788,23 @@ function viewCampanas(el) {
   const st = s => ({ borrador: '<span class="pill">Borrador</span>', enviando: '<span class="pill amber">Enviando de a poco…</span>', pausada: '<span class="pill red">Pausada</span>', enviada: '<span class="pill green">Enviada</span>' }[s] || "");
   el.innerHTML = `<div class="page"><div class="page-head"><h1>Campañas</h1><span class="sub">Mensajes a un grupo de clientes, con resultados.</span><span class="spacer"></span>
       ${adm ? '<button class="btn primary" id="newCamp">+ Nueva campaña</button>' : ""}</div>
+    ${dcdMode() && adm ? (() => { const ap = dcdCfg().autoPlan || {}, comm = S.contacts.filter(c => (c.tags || []).some(t => /dias con dios/.test(norm(t))) && !c.optOut).length;
+      return `<div class="card" style="padding:16px 18px;margin-bottom:16px;display:flex;gap:14px;align-items:center;flex-wrap:wrap;border-left:4px solid var(--dcd)">
+        <div style="flex:1;min-width:220px"><b>🙏 Bienvenida a Días con Dios</b><p class="muted" style="margin:4px 0 0">El mensaje de bienvenida con el plan de lectura, con el nombre de cada persona, a la comunidad (${comm} contactos). Antes de enviar puedes revisar el texto y a quién le llega.${ap.template && ap.template.name ? "" : " Sin plantilla aprobada solo les llega a quienes te escribieron en las últimas 24 horas."}</p></div>
+        <button class="btn primary" id="dcdCamp">${icon("send")}Preparar envío</button></div>`; })() : ""}
     ${list.length ? `<div class="table-wrap"><table class="t"><thead><tr><th>Campaña</th><th>Estado</th><th>Fecha</th><th class="num">Destinatarios</th><th class="num">Enviados</th><th class="num">Respondieron</th><th class="num">Omitidos / fallidos</th></tr></thead><tbody>
       ${list.map(cp => { const s = campStats(cp); return `<tr data-cp="${cp.id}"><td><b>${esc(cp.name)}</b></td><td>${st(cp.status)}</td><td>${cp.sentAt ? fmtDT(cp.sentAt) : cp.createdAt ? fmtDT(cp.createdAt) : ""}</td>
         <td class="num">${s.total ?? "—"}</td><td class="num">${s.sent ?? "—"}</td><td class="num">${cp.startedAt ? `${s.replied}${s.sent ? ` <small class="muted">(${Math.round(100 * s.replied / s.sent)}%)</small>` : ""}` : "—"}</td><td class="num">${s.total != null ? (s.skipped || 0) + " / " + (s.failed || 0) : "—"}</td></tr>`; }).join("")}</tbody></table></div>`
       : `<div class="empty"><p><b>Aún no hay campañas.</b></p><p>Por ejemplo: avisar a los hoteles que tienes sábanas nuevas, o recordarle a los clientes que hace 90 días no compran.</p></div>`}
     <p class="muted" style="font-size:12.5px;margin-top:14px">WhatsApp solo permite escribir libremente a quien te escribió en las últimas 24 h; a los demás se les envía una <b>plantilla aprobada por Meta</b>. Messenger e Instagram no permiten mensajes promocionales fuera de esas 24 h. Telegram y el chat web no tienen ese límite.</p></div>`;
   if ($("#newCamp")) $("#newCamp").onclick = () => openCampaign(null);
+  if ($("#dcdCamp")) $("#dcdCamp").onclick = () => { const ap = dcdCfg().autoPlan || {};
+    openCampaign(null, { tag: "Días con Dios" }, { name: "Bienvenida a Días con Dios", text: ap.text || DCD_WELCOME, template: ap.template && ap.template.name ? ap.template : null, dcdPlan: true }); };
   $$("[data-cp]", el).forEach(tr => tr.onclick = () => openCampaign(tr.dataset.cp));
 }
-function openCampaign(id, preset) {
+function openCampaign(id, preset, init) {
   const base = id ? byId(S.campaigns, id) : null;
-  const cp = base ? JSON.parse(JSON.stringify(base)) : { name: preset && preset.stage ? "Mensaje a " + preset.stage : preset && preset.segmentId ? "Mensaje a " + ((byId(S.segments || [], preset.segmentId) || {}).name || "segmento") : "", filter: { ...(preset || {}) }, text: "", template: null, status: "borrador" };
+  const cp = base ? JSON.parse(JSON.stringify(base)) : { name: preset && preset.stage ? "Mensaje a " + preset.stage : preset && preset.segmentId ? "Mensaje a " + ((byId(S.segments || [], preset.segmentId) || {}).name || "segmento") : "", filter: { ...(preset || {}) }, text: "", template: null, status: "borrador", ...(init || {}) };
   const m = $("#modal"), adm = isAdmin(), locked = cp.status !== "borrador";
   const waTpls = S.templates.filter(t => t.waName), team = S.team.filter(u => u.active !== false).map(u => u.name);
   const tags = [...new Set(S.contacts.flatMap(c => c.tags || []))].sort();
@@ -862,7 +868,7 @@ function openCampaign(id, preset) {
     cp.template = t ? { name: t.waName, lang: t.waLang || "es", params: (t.waParams || []).map(p => "{" + p + "}") } : null;
   };
   const save = async () => {
-    const data = { name: cp.name.trim() || "Campaña", filter: cp.filter, text: cp.text, template: cp.template, status: "borrador", ...stamp() };
+    const data = { name: cp.name.trim() || "Campaña", filter: cp.filter, text: cp.text, template: cp.template, status: "borrador", ...(cp.dcdPlan ? { dcdPlan: true } : {}), ...stamp() };
     if (id) { await fb.update("campaigns/" + id, data); return id; }
     const nid = fb.newId("campaigns"); await fb.set("campaigns/" + nid, { ...data, createdAt: Date.now(), createdBy: S.me.name, ...(dcdMode() ? { dcd: true } : {}) }, false); id = nid; return nid;
   };
