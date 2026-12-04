@@ -1310,8 +1310,9 @@ function viewCanales(el) {
     ${card("messenger", !!(ch.messenger && ch.messenger.on), ch.messenger && ch.messenger.on
       ? `<p>Conectado a la página <b>${esc(ch.messenger.pageName || "")}</b>.</p>${adm ? '<button class="btn danger" data-off="messenger">Desconectar Messenger e Instagram</button>' : ""}`
       : adm ? metaSteps(hook) : `<p class="muted">Pídele a la administradora que lo conecte.</p>`)}
-    ${card("instagram", !!(ch.instagram && ch.instagram.on), ch.instagram && ch.instagram.on ? `<p>Conectado junto con Messenger.</p>`
-      : `<p class="muted">Se conecta junto con Messenger, con el mismo token de la página. Tu cuenta de Instagram debe ser <b>profesional</b> y estar vinculada a la página de Facebook, y en Instagram activa <b>Configuración › Mensajes › Permitir acceso a los mensajes</b>.</p>`)}
+    ${card("instagram", !!(ch.instagram && ch.instagram.on), ch.instagram && ch.instagram.on
+      ? (ch.instagram.via === "instagram" ? `<p>Conectado a <b>@${esc(ch.instagram.username || "")}</b>, sin Facebook.</p>${ch.instagram.tokenError ? `<div class="banner warn">El acceso no se pudo renovar: ${esc(ch.instagram.tokenError)}. Genera un token nuevo y vuelve a conectar.</div>` : ""}${adm ? '<button class="btn danger" data-off="instagram">Desconectar Instagram</button>' : ""}` : `<p>Conectado junto con Messenger.</p>`)
+      : adm ? igSteps(hook) : `<p class="muted">Pídele a la administradora que lo conecte.</p>`)}
     </div></div>`;
   if (S.chAnchor && $("#" + S.chAnchor)) { const t = $("#" + S.chAnchor); S.chAnchor = null; t.scrollIntoView({ block: "start" }); t.classList.add("flash"); }
   if ($("#waDest")) $("#waDest").onchange = async e => { try { await fb.set("settings/channels", { waPipeline: e.target.value }); toast("Los chats nuevos de WhatsApp entrarán a " + e.target.selectedOptions[0].text); } catch (er) { toast("No se pudo guardar: " + errMsg(er)); } };
@@ -1360,6 +1361,12 @@ function viewCanales(el) {
     try { const r = await fb.call("connectTelegram", { token: $("#tgt").value.trim() }); toast("Telegram conectado: @" + r.username); }
     catch (er) { toast(errMsg(er)); b.disabled = false; b.textContent = "Conectar"; }
   };
+  if ($("#igf")) $("#igf").onsubmit = async e => {
+    e.preventDefault(); const b = $("#igf button"); b.disabled = true; b.textContent = "Conectando…";
+    try { const r = await fb.call("connectInstagram", { token: $("#igt").value.trim(), appSecret: $("#igs").value.trim() });
+      toast(r.subscribed ? `Instagram conectado: @${r.username}` : `Conectado a @${r.username}, pero Meta no activó los avisos de mensajes${r.error ? ": " + r.error : ""}. Revisa el webhook.`); }
+    catch (er) { toast(errMsg(er)); b.disabled = false; b.textContent = "Conectar Instagram"; }
+  };
   if ($("#mf")) $("#mf").onsubmit = async e => {
     e.preventDefault(); const b = $("#mf button"); b.disabled = true; b.textContent = "Conectando…";
     try { const r = await fb.call("connectMeta", { pageToken: $("#mpt").value.trim(), igId: $("#mig").value.trim() }); toast(`Conectado a ${r.pageName}${r.instagram ? " e Instagram" : ""}`); }
@@ -1369,6 +1376,18 @@ function viewCanales(el) {
     if (!await ask(`¿Desconectar ${CHN[b.dataset.off].label}? Dejarán de llegar mensajes por ese canal.`, "Desconectar")) return;
     try { await fb.call("disconnectChannel", { channel: b.dataset.off }); toast("Desconectado"); } catch (er) { toast(errMsg(er)); }
   });
+}
+// Instagram sin página de Facebook: API de Instagram con inicio de sesión de Instagram
+function igSteps(hook) {
+  return `<p class="muted" style="margin-top:0">Se conecta solo con tu cuenta de Instagram, sin página de Facebook ni Messenger. La cuenta debe ser <b>profesional</b> (empresa o creador).</p>
+    <ol class="steps"><li>En Instagram activa <b>Configuración › Mensajes y respuestas a historias › Herramientas de mensajes conectadas › Permitir acceso a los mensajes</b>.</li>
+    <li>En <b>developers.facebook.com</b>, en tu app de Meta (la misma de WhatsApp), agrega el producto <b>Instagram</b> y entra a <b>Configuración de la API con inicio de sesión de Instagram</b>.</li>
+    <li>En <b>Generar tokens de acceso</b>, toca <b>Agregar cuenta</b>, entra con el Instagram de la comunidad y copia el <b>token</b>.</li>
+    <li>En <b>Configurar webhooks</b>, pega esta URL y tu palabra de verificación (la misma de WhatsApp), y suscribe el campo <b>messages</b>:<br><code class="sel">${esc(hook)}</code></li>
+    <li>Copia la <b>clave secreta de la app de Instagram</b> (aparece arriba en esa misma página) y pega todo aquí:</li></ol>
+    <form id="igf" class="chform"><input class="in" id="igt" placeholder="Token de acceso de Instagram (IGAA…)" autocomplete="off">
+    <input class="in" id="igs" placeholder="Clave secreta de la app de Instagram" autocomplete="off"><div class="chrow"><button class="btn primary">Conectar Instagram</button></div></form>
+    <small class="muted">Mientras la app de Meta esté en modo desarrollo, solo llegan mensajes de las cuentas que agregues como evaluadoras. Para recibir los de todos, Meta debe aprobar el permiso <code>instagram_business_manage_messages</code>.</small>`;
 }
 function metaSteps(hook) {
   return `<ol class="steps"><li>En <b>developers.facebook.com</b>, en tu app de Meta (la misma de WhatsApp), agrega los productos <b>Messenger</b> e <b>Instagram</b>.</li>

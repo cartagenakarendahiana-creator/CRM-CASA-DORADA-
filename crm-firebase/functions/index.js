@@ -92,7 +92,8 @@ exports.whatsappWebhook = onRequest({ region: REGION, invoker: "public", secrets
     return ok ? res.status(200).send(req.query["hub.challenge"]) : res.sendStatus(403);
   }
   if (req.method !== "POST") return res.sendStatus(405);
-  if (!validSignature(req, WA_APP_SECRET.value())) return res.sendStatus(401);
+  // Instagram conectado con su propio inicio de sesión firma con la clave secreta de la app de Instagram
+  if (!validSignature(req, WA_APP_SECRET.value()) && !((req.body || {}).object === "instagram" && validSignature(req, ((await CH.privateCfg()).igLogin || {}).appSecret))) return res.sendStatus(401);
   try {
     await handleWebhook(req.body || {});
     res.sendStatus(200);
@@ -623,6 +624,14 @@ exports.connectMeta = onCall({ region: REGION, invoker: "public" }, async req =>
   try { return await CH.connectMeta({ pageToken: String(pageToken).trim(), igId: String(igId || "").trim() }); }
   catch (e) { throw new HttpsError("failed-precondition", e.message); }
 });
+exports.connectInstagram = onCall({ region: REGION, invoker: "public" }, async req => {
+  await requireAdmin(req);
+  const { token, appSecret } = req.data || {};
+  if (!token || String(token).trim().length < 20) throw new HttpsError("invalid-argument", "Pega el token de acceso de Instagram.");
+  if (!appSecret || String(appSecret).trim().length < 16) throw new HttpsError("invalid-argument", "Pega la clave secreta de la app de Instagram.");
+  try { return await CH.connectInstagram({ token: String(token).trim(), appSecret: String(appSecret).trim() }); }
+  catch (e) { throw new HttpsError("failed-precondition", e.message); }
+});
 exports.disconnectChannel = onCall({ region: REGION, invoker: "public" }, async req => {
   await requireAdmin(req);
   const ch = (req.data || {}).channel;
@@ -630,6 +639,10 @@ exports.disconnectChannel = onCall({ region: REGION, invoker: "public" }, async 
     const t = ((await CH.privateCfg(true)).telegram || {}).token;
     if (t) await fetch(`https://api.telegram.org/bot${t}/deleteWebhook`).catch(() => {});
     await db.doc("private/channels").set({ telegram: admin.firestore.FieldValue.delete() }, { merge: true });
+  } else if (ch === "instagram" && ((await CH.privateCfg(true)).igLogin || {}).token) { // Instagram conectado sin Facebook: solo él
+    await db.doc("private/channels").set({ igLogin: admin.firestore.FieldValue.delete() }, { merge: true });
+    await db.doc("settings/channels").set({ instagram: { on: false, via: "" } }, { merge: true });
+    return { ok: true };
   } else if (ch === "messenger" || ch === "instagram") {
     await db.doc("private/channels").set({ meta: admin.firestore.FieldValue.delete() }, { merge: true });
     await db.doc("settings/channels").set({ messenger: { on: false }, instagram: { on: false } }, { merge: true });
@@ -727,6 +740,7 @@ exports.pauta = onCall({ region: REGION, invoker: "public", timeoutSeconds: 300 
 });
 exports.sincronizarPauta = onSchedule({ schedule: "every 6 hours", timeZone: "America/Bogota", region: REGION, timeoutSeconds: 300 }, async () => {
   try { console.log("pauta", await PAUTA.sync()); } catch (e) { console.error("pauta", e.message); }
+  try { console.log("instagram", await CH.refreshInstagram()); } catch (e) { console.error("instagram", e.message); } // el acceso de Instagram dura 60 días
 });
 
 // ---------- Agenda en el calendario del teléfono (enlace .ics privado, sin teléfonos) ----------
