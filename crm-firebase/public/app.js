@@ -64,6 +64,7 @@ const ICONS = {
   plantillas: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 8l9 6 9-6"/>',
   equipo: '<circle cx="9" cy="8" r="3.5"/><circle cx="17" cy="9" r="2.5"/><path d="M2 20c0-3.5 3-5.5 7-5.5s7 2 7 5.5M16 14.5c3 0 6 1.5 6 4.5"/>',
   importar: '<path d="M12 3v12M7 10l5 5 5-5M4 21h16"/>',
+  tareas: '<rect x="3" y="3" width="18" height="18" rx="4"/><path d="m8 12 3 3 5-6"/>',
   agenda: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
   bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 21h4"/>',
   chev: '<path d="M9 6l6 6-6 6"/>',
@@ -130,6 +131,10 @@ const viewPipes = keep => { if (!dcdMode()) return pipes(); const d = pipes().fi
   if (!d.length) return pipes(); return keep && !d.some(p => p.id === keep.id) ? [keep, ...d] : d; };
 const pipeOf = c => pipes().find(p => p.id === ((c && c.pipeline) || "ventas")) || pipes()[0];
 const stagesOf = c => pipeOf(c).stages;
+// Embudo de Días con Dios: «Ganado» y «Perdido» se muestran con palabras de la comunidad (se guardan igual)
+const isDcdPipe = p => !!p && /dias con dios/.test(norm(p.name || ""));
+const DCD_LABELS = { Ganado: "Terminó el plan 🎉", Perdido: "No continuó" };
+const stLabel = (st, p) => (isDcdPipe(p) && DCD_LABELS[st]) || st;
 const allStages = () => [...new Set(pipes().flatMap(p => p.stages))];
 const ST_COLORS = ["#8cb8ff", "#5fcde4", "#f5c84c", "#ff9f5a", "#b48cff", "#f78fb3", "#7bd389", "#a0aec0"];
 const stColor = (st, i) => st === "Ganado" ? "#3dbb73" : st === "Perdido" ? "#ff6b6b" : ST_COLORS[i % ST_COLORS.length];
@@ -414,6 +419,7 @@ function startData() {
   S.unsubs.push(fb.watchDoc("settings/ventaCruzada", d => { S.cross = d || {}; if (S.view === "ventacruzada") scheduleRender(); }, () => { S.cross = {}; }));
   S.unsubs.push(fb.watchDoc("settings/asesora", d => { S.ai = d || {}; S.aiLoaded = true;
     lsSet("crm-mode", S.ai.mode === "dcd" ? "dcd" : "cd"); lsSet("crm-dcd-color", (S.ai.dcd || {}).color || ""); scheduleRender(); }, () => { S.ai = {}; }));
+  S.unsubs.push(fb.watchDoc("settings/respuestas", d => { S.quick = d || {}; if (["conv", "plantillas"].includes(S.view)) scheduleRender(); }, () => { S.quick = {}; }));
   S.unsubs.push(fb.watchDoc("settings/channels", d => { S.ch = d || {}; scheduleRender(); }, () => { S.ch = {}; }));
   // Estado del puente de WhatsApp por QR (solo la administradora puede leerlo); late cada minuto, así que solo redibuja Canales
   S.unsubs.push(fb.watchDoc("waqr/state", d => { S.waqr = d; if (S.view === "canales" || S.view === "integraciones") scheduleRender(); }, () => { S.waqr = null; }));
@@ -448,7 +454,7 @@ const navClosed = g => { try { return localStorage.getItem("crm-nav-" + g) === "
 const NAV_ALIAS = { canales: "integraciones", conectores: "integraciones", apps: "integraciones" };
 const navOn = k => S.view === k || NAV_ALIAS[S.view] === k;
 const NAV = [
-  [null, [["hoy", "Hoy"], ["conv", "Conversaciones"], ["embudo", "Embudo"], ["contactos", "Contactos"]]],
+  [null, [["hoy", "Hoy"], ["conv", "Conversaciones"], ["embudo", "Embudo"], ["tareas", "Tareas"], ["contactos", "Contactos"]]],
   ["Ventas", [["pedidos", "Pedidos"], ["cotizaciones", "Cotizaciones"], ["cartera", "Cartera"], ["carritos", "Carritos"], ["oportunidades", "Oportunidades"], ["reposicion", "Avisos de reposición"], ["agenda", "Agenda"]]],
   ["Catálogo", [["productos", "Productos"], ["promociones", "Promociones"], ["listas", "Precios mayoristas"], ["ventacruzada", "Venta cruzada"]]],
   ["Crecimiento", [["campanas", "Campañas"], ["segmentos", "Segmentos"], ["formularios", "Formularios"], ["anuncios", "Anuncios"], ["captacion", "Comentarios y web"], ["plantillas", "Plantillas"]]],
@@ -461,7 +467,7 @@ function renderShell() {
   const active = document.activeElement && document.activeElement.id;
   const caret = active && document.activeElement.selectionStart;
   applyMode(); rescope(); scanDcdReplies(); unmixCd(); tagNewDcd(); ensureDcdPipe();
-  const pend = pendingCount(), unread = S.contacts.filter(c => c.unread > 0 && inScope(c)).length;
+  const pend = pendingCount(), unread = S.contacts.filter(c => c.unread > 0 && inScope(c)).length, tdue = tasksDueCount();
   document.title = unread ? `(${unread}) ${brandName()}` : brandName(); // la pestaña muestra cuántos chats tienen mensajes sin leer
   root.innerHTML = `<div class="app">
     <aside class="side" id="side">
@@ -470,7 +476,7 @@ function renderShell() {
         <label class="side-search">${icon("buscar")}<input id="gsearch" placeholder="Buscar contacto" value="${esc(S.search)}" autocomplete="off"></label>
       </div>
       <nav class="nav">${NAV.map(([h, items]) => [h, items.filter(([k]) => canView(k))]).filter(([, items]) => items.length).map(([h, items]) => (h ? `<h4><button class="grp" data-grp="${h}" aria-expanded="${!navClosed(h)}">${h}${icon("chev")}</button></h4>` : "") + (h && navClosed(h) && !items.some(([k]) => navOn(k)) ? "" : items.map(([k, t]) =>
-        `<button data-go="${k}" class="${navOn(k) ? "on" : ""}">${icon(k)}<span>${t}</span>${k === "hoy" && pend ? `<span class="count">${pend}</span>` : ""}${k === "conv" && unread ? `<span class="count">${unread}</span>` : ""}</button>${k === "embudo" && navOn(k) ? subPipes() : ""}`).join(""))).join("")}</nav>
+        `<button data-go="${k}" class="${navOn(k) ? "on" : ""}">${icon(k)}<span>${t}</span>${k === "hoy" && pend ? `<span class="count">${pend}</span>` : ""}${k === "conv" && unread ? `<span class="count">${unread}</span>` : ""}${k === "tareas" && tdue ? `<span class="count">${tdue}</span>` : ""}</button>${k === "embudo" && navOn(k) ? subPipes() : ""}`).join(""))).join("")}</nav>
       <div class="side-user"><button class="acc-btn" id="myAcc" title="Mi cuenta: cambiar contraseña"><div class="avatar">${esc((S.me.name || "?")[0].toUpperCase())}</div>
         <div class="who"><b>${esc(S.me.name || S.user.email)}</b><small>${S.me.role === "admin" ? "Administradora" : "Asesor"}</small></div></button>
         <button class="iconbtn" id="soundBtn" title="${soundOn() ? "Sonido de mensajes nuevos: activado" : "Sonido de mensajes nuevos: desactivado"}" aria-label="Sonido de mensajes nuevos">${icon(soundOn() ? "sonido" : "mudo")}</button>
@@ -495,7 +501,7 @@ function renderShell() {
   $$("[data-grp]").forEach(b => b.onclick = () => { const k = "crm-nav-" + b.dataset.grp; try { localStorage.setItem(k, navClosed(b.dataset.grp) ? "0" : "1"); } catch { } renderShell(); });
   $("#menuBtn").onclick = () => $("#side").classList.toggle("open");
   $("#gsearch").oninput = e => { S.search = e.target.value; if (S.view !== "contactos") go("contactos"); else renderShell(); };
-  const views = { hoy: viewHoy, conv: viewConv, embudo: viewEmbudo, contactos: viewContactos, cotizaciones: viewCotizaciones,
+  const views = { hoy: viewHoy, conv: viewConv, embudo: viewEmbudo, tareas: viewTareas, contactos: viewContactos, cotizaciones: viewCotizaciones,
     pedidos: viewPedidos, agenda: viewAgenda, reposicion: viewReposicion, metricas: viewMetricas, anuncios: viewAnuncios, captacion: viewCaptacion, carritos: viewCarritos, listas: viewListas, segmentos: viewSegmentos, calificaciones: viewCalificaciones, lineabase: viewLineaBase, ventacruzada: viewVentaCruzada, cartera: viewCartera, oportunidades: viewOportunidades, exportar: viewExportar, productos: viewProductos, plantillas: viewPlantillas, asesora: viewAsesora, canales: viewCanales, integraciones: viewIntegraciones, conectores: viewConectores, apps: viewApps, formularios: viewFormularios, automatizaciones: viewAutomatizaciones, campanas: viewCampanas, promociones: viewPromociones, equipo: viewEquipo, importar: viewImportar };
   (views[S.view] || viewHoy)($("#view"));
   hydrateMedia($("#view")); // fotos y audios de los clientes (Hoy, Conversaciones)
@@ -633,8 +639,17 @@ const RULE_IDEAS = [
   { name: "Venta ganada: mensaje de agradecimiento", trigger: { type: "etapa", stage: "Ganado" }, actions: [{ type: "mensaje", text: "¡Gracias por tu compra, {nombre}! 💛 Cualquier cosa que necesites, aquí estamos. — {empresa}" }] },
   { name: "Pregunta por precio: marcar como interesado", trigger: { type: "palabra", keywords: ["precio", "cuánto vale", "cuanto cuesta", "cotización"] }, actions: [{ type: "etiqueta", tag: "Interesado" }, { type: "temperatura", value: "🔥 Caliente" }] },
 ];
+// Ideas para el embudo de Días con Dios (acciones al entrar a cada etapa)
+const RULE_IDEAS_DCD = [
+  { name: "Plan enviado: recordar preguntar si empezó", trigger: { type: "etapa", stage: "Plan enviado" }, actions: [{ type: "seguimiento", days: 3, text: "Pregúntale si ya empezó a leer el plan" }] },
+  { name: "Dice que ya está leyendo: pasar a Leyendo", trigger: { type: "palabra", keywords: ["ya empecé", "empecé", "estoy leyendo", "voy en", "capítulo"] }, actions: [{ type: "etapa", stage: "Leyendo" }] },
+  { name: "Si no responde en 7 días: pasar a En pausa", trigger: { type: "sin_respuesta", days: 7 }, actions: [{ type: "etapa", stage: "En pausa" }] },
+  { name: "En pausa: mensaje de ánimo", trigger: { type: "etapa", stage: "En pausa" }, actions: [{ type: "mensaje", text: "Hola, {nombre} 🙌 Te extrañamos en la lectura. Si te atrasaste, no pasa nada: sigue desde donde ibas. ¿Te ayudamos en algo? 💛" }] },
+  { name: "Terminó el plan: felicitarla", trigger: { type: "etapa", stage: "Ganado" }, actions: [{ type: "mensaje", text: "¡{nombre}, terminaste el plan! 🎉 Qué alegría acompañarte en este camino. Dios te bendiga. Un abrazo, Vale y Juli." }] },
+];
+const ruleIdeas = () => dcdMode() ? RULE_IDEAS_DCD : RULE_IDEAS;
 function triggerText(t = {}) {
-  if (t.type === "etapa") return `Cuando un contacto pasa a <b>${esc(t.stage || "…")}</b>`;
+  if (t.type === "etapa") return `Cuando un contacto pasa a <b>${esc((dcdMode() && DCD_LABELS[t.stage]) || t.stage || "…")}</b>`;
   if (t.type === "palabra") return `Cuando el cliente escribe <b>${esc((t.keywords || []).join(", ") || "…")}</b>`;
   if (t.type === "sin_respuesta") return `Cuando el cliente no responde en <b>${t.days || 3} días</b>`;
   return `Cuando llega un contacto nuevo${t.channel ? " por <b>" + esc(CHN[t.channel].label) + "</b>" : ""}`;
@@ -661,11 +676,11 @@ function viewAutomatizaciones(el) {
         <div class="rule-f muted">${r.runs ? `Se ha ejecutado ${r.runs} ${r.runs === 1 ? "vez" : "veces"} · última ${whenLabel(r.lastRunAt)}` : "Aún no se ha ejecutado"}
           ${adm ? `<span class="spacer"></span><button class="link" data-edit="${r.id}">Editar</button>` : ""}</div></div>`).join("")}</div>`
       : `<div class="empty"><p><b>Aún no tienes automatizaciones.</b></p><p>Empieza con una de estas ideas:</p></div>`}
-    ${adm ? `<h2 class="sec-t">Ideas para empezar</h2><div class="ideas">${RULE_IDEAS.map((r, i) => `<button class="idea" data-idea="${i}"><b>${esc(r.name)}</b><span>${triggerText(r.trigger)} ${r.actions.map(a => "→ " + actionText(a)).join(" ")}</span></button>`).join("")}</div>` : ""}
+    ${adm ? `<h2 class="sec-t">Ideas para empezar</h2><div class="ideas">${ruleIdeas().map((r, i) => `<button class="idea" data-idea="${i}"><b>${esc(r.name)}</b><span>${triggerText(r.trigger)} ${r.actions.map(a => "→ " + actionText(a)).join(" ")}</span></button>`).join("")}</div>` : ""}
   </div>`;
   if ($("#newRule")) $("#newRule").onclick = () => openRule(null);
   $$("[data-edit]", el).forEach(b => b.onclick = () => openRule(b.dataset.edit));
-  $$("[data-idea]", el).forEach(b => b.onclick = () => openRule(null, JSON.parse(JSON.stringify(RULE_IDEAS[b.dataset.idea]))));
+  $$("[data-idea]", el).forEach(b => b.onclick = () => openRule(null, JSON.parse(JSON.stringify(ruleIdeas()[b.dataset.idea]))));
   $$("[data-on]", el).forEach(i => i.onchange = () => fb.update("automations/" + i.dataset.on, { on: i.checked, ...stamp() }).then(() => toast(i.checked ? "Activada" : "Apagada")));
 }
 function openRule(id, seed) {
@@ -1882,6 +1897,7 @@ const fmtWa = t => esc(t).replace(WA_MARK, (m, pre, k, x) => `${pre}<${{ "*": "b
 const stripWa = t => String(t || "").replace(WA_MARK, "$1$3");
 function bubble(m, tail = true, withDate = true) {
   const t = `<span class="bt">${m.ts ? (withDate ? fmtDT(m.ts) : fmtTime(m.ts)) : ""}${m.dir === "out" ? ticks(m.status) : ""}</span>`;
+  if (m.dir === "note" && (m.kind === "stage" || m.kind === "task")) return `<div class="evline"><span>${esc(m.text)}</span><small>${m.byName ? esc(m.byName) + " · " : ""}${m.ts ? (withDate ? fmtDT(m.ts) : fmtTime(m.ts)) : ""}</small></div>`;
   if (m.dir === "note") return `<div class="bubble note"><small class="bw">Nota interna${m.byName ? " · " + esc(m.byName) : ""}</small><span class="btx">${esc(m.text)}</span>${t}</div>`;
   const out = m.dir === "out";
   const who = out ? `<small class="bw${m.ai || isAiName(m.byName) ? " ai" : ""}">${esc(m.byName || "Equipo")}</small>` : "";
@@ -2029,8 +2045,8 @@ async function logOutbound(c, text, how) {
   await fb.add(`contacts/${c.id}/messages`, { dir: "out", text, ts: Date.now(), by: S.user.uid, byName: S.me.name, via: how || "manual" });
   await fb.update("contacts/" + c.id, { lastOutboundAt: Date.now(), lastOutboundBy: S.me.name, lastMessage: text, lastMessageDir: "out", ...stamp() });
 }
-async function addNote(c, text) {
-  await fb.add(`contacts/${c.id}/messages`, { dir: "note", text, ts: Date.now(), by: S.user.uid, byName: S.me.name });
+async function addNote(c, text, extra = {}) {
+  await fb.add(`contacts/${c.id}/messages`, { dir: "note", text, ts: Date.now(), by: S.user.uid, byName: S.me.name, ...extra });
   await fb.update("contacts/" + c.id, stamp());
 }
 
@@ -2078,8 +2094,8 @@ function viewConv(el) {
       <details class="aic-mob" ${S.aicOpen ? "open" : ""}><summary>${icon("asesora")}<b>Análisis con IA</b>${c.ai ? `<span class="aiprob ${probCls(c.ai.probabilidad)}">${c.ai.probabilidad}%</span><span class="aic-mob-next">${esc(c.ai.siguiente || "")}</span>` : `<span class="muted">${S.cpBusy === "an:" + c.id ? "analizando…" : "pendiente"}</span>`}</summary>${aiInsight(c)}</details>
       ${(() => { const cut = dcdMode() && !(S.showOld || {})[c.id] ? dcdSince(c) : 0, shown = cut ? S.msgs.filter(m => (m.ts || 0) >= cut) : S.msgs, hid = S.msgs.length - shown.length;
         return `<div class="msgs" id="msgs">${hid ? `<button class="older" id="showOld">Ver ${hid} ${hid === 1 ? "mensaje anterior" : "mensajes anteriores"}</button>` : S.msgsMore && !cut ? '<button class="older" id="older">Cargar mensajes anteriores</button>' : ""}${chatHtml(shown) || '<div class="daychip">Sin mensajes de Días con Dios todavía</div>'}</div>`; })()}
-      <div class="composer">
-        ${canSend(c) && w.open ? `<div class="row"><button class="iconbtn cpic" id="cprod" type="button" aria-label="Enviar foto de un producto" title="Enviar foto de un producto">${icon("foto")}</button><textarea class="in" id="ctext" rows="1" placeholder="Escribe un mensaje por ${CHN[chOf(c)].label}">${esc(draftOf(c))}</textarea><button class="send" id="csend" aria-label="Enviar" title="Enviar">${icon("send")}</button></div>` : ""}
+      <div class="composer"><div class="qr-pop" id="qrPop" hidden></div>
+        ${canSend(c) && w.open ? `<div class="row">${dcdMode() ? "" : `<button class="iconbtn cpic" id="cprod" type="button" aria-label="Enviar foto de un producto" title="Enviar foto de un producto">${icon("foto")}</button>`}<button class="iconbtn" id="cquick" type="button" aria-label="Respuestas rápidas" title="Respuestas rápidas (escribe /)">⚡</button><textarea class="in" id="ctext" rows="1" placeholder="Escribe un mensaje por ${CHN[chOf(c)].label}">${esc(draftOf(c))}</textarea><button class="send" id="csend" aria-label="Enviar" title="Enviar">${icon("send")}</button></div>` : ""}
         ${canSend(c) && !w.open && chOf(c) === "whatsapp" ? `<div class="row"><select class="in" id="ctpl">${waTpls.map(t => `<option value="${t.id}">${esc(t.name)}</option>`).join("") || "<option value=''>No hay plantillas aprobadas</option>"}</select><button class="btn primary" id="ctplsend" ${waTpls.length ? "" : "disabled"}>Enviar plantilla</button></div>
           <small class="muted">Pasaron más de 24 h desde su último mensaje: WhatsApp solo permite plantillas aprobadas por Meta.</small>` : ""}
         ${canSend(c) && !w.open && chOf(c) !== "whatsapp" ? `<small class="muted">Pasaron más de 24 h desde su último mensaje: ${CHN[chOf(c)].label} no deja escribirle hasta que vuelva a escribir.</small>` : ""}
@@ -2102,7 +2118,8 @@ function viewConv(el) {
   if ($("#older")) $("#older").onclick = () => { S.keepScroll = box.scrollHeight - box.scrollTop; S.msgLimit += 300; S.msgsFor = null; watchConv(c.id); };
   $("#cback").onclick = () => { S.convSel = null; go("conv"); };
   if ($("#csend")) $("#csend").onclick = async () => { const t = $("#ctext").value.trim(); if (!t) return; $("#csend").disabled = true; await sendText(c, t); setDraft(c, ""); $("#ctext").value = ""; };
-  if ($("#ctext") && $("#csend")) $("#ctext").onkeydown = e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $("#csend").click(); } };
+  bindQuickReplies(c);
+  if ($("#ctext") && $("#csend")) $("#ctext").onkeydown = e => { if (e.key === "Enter" && !e.shiftKey && ($("#qrPop") || {}).hidden !== false) { e.preventDefault(); $("#csend").click(); } };
   if ($("#ctplsend")) $("#ctplsend").onclick = () => sendTemplate(c, byId(S.templates, $("#ctpl").value));
   if ($("#cprod")) $("#cprod").onclick = () => pickProduct(c);
   if ($("#ctext")) $("#ctext").addEventListener("input", e => setDraft(c, e.target.value));
@@ -2117,8 +2134,10 @@ function contactSummary(c) {
   const qs = S.quotes.filter(q => q.contactId === c.id).slice(0, 5);
   return `${aiInsight(c)}${c.ad ? `<div class="ad-from">${icon("anuncios")}<span>Llegó por el anuncio <b>${esc(c.ad.headline || c.ad.id || "")}</b></span></div>` : ""}${c.paymentProof && c.paymentProof.status === "por revisar" ? `<div class="ad-from proof">💳<span>Envió un comprobante${c.paymentProof.monto ? " por <b>" + money(c.paymentProof.monto) + "</b>" : ""}${c.paymentProof.banco ? " · " + esc(c.paymentProof.banco) : ""}: revísalo en <a href="#oportunidades">Oportunidades</a></span></div>` : ""}${c.optOut ? `<div class="ad-from">🚫<span>Pidió no recibir mensajes: no le llegan difusiones ni recordatorios</span></div>` : ""}${c.comment ? `<div class="ad-from">${icon("captacion")}<span>Comentó: <b>"${esc(c.comment.text)}"</b>${c.comment.url ? ` · <a href="${esc(c.comment.url)}" target="_blank" rel="noopener">ver publicación</a>` : ""}</span></div>` : ""}${c.webFunnel ? `<div class="ad-from">${icon("captacion")}<span>Llegó por el mensaje automático <b>${esc(c.webFunnel.name || "de la web")}</b>${c.webPage ? ` en <a href="${esc(c.webPage)}" target="_blank" rel="noopener">${esc(c.webPage.replace(/^https?:\/\//, "").slice(0, 40))}</a>` : ""}</span></div>` : ""}<div><p class="eyebrow">Etapa${pipes().length > 1 ? " · " + esc(pipeOf(c).name) : ""}</p><select class="in" id="sStage">${stagesOf(c).map(s => `<option ${c.stage === s ? "selected" : ""}>${s}</option>`).join("")}</select></div>
     ${(S.priceLists || []).length ? `<div><p class="eyebrow">Lista de precios</p><select class="in" id="sList" ${isAdmin() ? "" : "disabled"}><option value="">${listFor({ ...c, priceList: "" }) ? "La del embudo: " + esc(listFor({ ...c, priceList: "" }).name) : "Precio normal"}</option>${S.priceLists.map(l => `<option value="${l.id}" ${c.priceList === l.id ? "selected" : ""}>${esc(l.name)}</option>`).join("")}</select></div>` : ""}
+    <div><p class="eyebrow">Tareas</p>${openTasksOf(c).length ? `<div class="tasks">${openTasksOf(c).sort((a, b) => String(a.due || "9").localeCompare(String(b.due || "9"))).map(t => taskRow(c, t)).join("")}</div>` : '<span class="muted">Sin tareas pendientes</span>'}
+      <button class="btn sm" type="button" id="sTask" style="margin-top:6px">+ Tarea</button></div>
     <div><p class="eyebrow">Responsable</p><select class="in" id="sOwner"><option value="">Sin asignar</option>${ownerOptions().map(n => `<option ${c.owner === n ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></div>
-    <div><p class="eyebrow">Qué busca</p><div class="inline-edit" id="sLook">${esc(c.looking || "—")}</div></div>
+    <div ${dcdMode() ? 'hidden' : ""}><p class="eyebrow">Qué busca</p><div class="inline-edit" id="sLook">${esc(c.looking || "—")}</div></div>
     ${dcdMode() ? "" : `<div><p class="eyebrow">Producto elegido</p><div>${c.chosenProduct ? esc(c.chosenProduct.name) + " · " + money(c.chosenProduct.price) : "—"}</div><button class="btn sm" id="sProd" style="margin-top:6px">Elegir</button></div>
     <div><p class="eyebrow">Cotizaciones</p>${qs.map(q => `<div><a href="#" data-q="${q.id}">${esc(q.number)}</a> · ${money(q.total)} · <span class="muted">${esc(q.status)}</span></div>`).join("") || '<span class="muted">Ninguna</span>'}
       <button class="btn sm" id="sQuote" style="margin-top:6px">Nueva cotización</button></div>`}
@@ -2128,6 +2147,8 @@ function bindSummary(c) {
   bindInsight(c);
   $("#sStage").onchange = e => setStage(c, e.target.value);
   $("#sOwner").onchange = e => fb.update("contacts/" + c.id, { owner: e.target.value, ...stamp() });
+  if ($("#sTask")) $("#sTask").onclick = () => openContact(c.id, "tarea");
+  if ($(".chat-info")) bindTasks($(".chat-info"));
   if ($("#sList")) $("#sList").onchange = e => fb.update("contacts/" + c.id, { priceList: e.target.value, ...stamp() });
   $("#sLook").onclick = () => editLooking(c);
   if ($("#sProd")) $("#sProd").onclick = () => chooseProduct(c);
@@ -2146,12 +2167,14 @@ async function moveStage(c, stage) {
   if (!c || (c.stage || "Nuevo") === stage) return;
   const prev = c.stage || "Nuevo", extra = {};
   if (stage === "Perdido") {
-    const why = await promptText("¿Por qué se perdió " + contactName(c) + "? (opcional)", "", "Ej: precio, compró a otro proveedor");
+    const why = isDcdPipe(pipeOf(c)) ? await promptText("¿Por qué no continuó " + contactName(c) + "? (opcional)", "", "Ej: no tuvo tiempo, ya no responde")
+      : await promptText("¿Por qué se perdió " + contactName(c) + "? (opcional)", "", "Ej: precio, compró a otro proveedor");
     if (why === null) return;
     if (why) extra.lostReason = why;
   }
   c.stage = stage; c.stageAt = Date.now(); renderShell(); // se ve al instante; Firebase confirma después
-  try { await fb.update("contacts/" + c.id, { stage, stageAt: Date.now(), ...(stage === "Ganado" ? { type: "Cliente" } : {}), ...extra, ...stamp() }); toast(contactName(c) + " → " + stage); }
+  try { await fb.update("contacts/" + c.id, { stage, stageAt: Date.now(), ...(stage === "Ganado" ? { type: "Cliente" } : {}), ...extra, ...stamp() }); toast(contactName(c) + " → " + stLabel(stage, pipeOf(c)));
+    addNote(c, "🔀 Etapa: " + stLabel(prev, pipeOf(c)) + " → " + stLabel(stage, pipeOf(c)) + (extra.lostReason ? " · " + extra.lostReason : ""), { kind: "stage" }).catch(() => {}); }
   catch (e) { c.stage = prev; renderShell(); toast("No se pudo mover: " + errMsg(e)); }
 }
 function stageSheet(c) {
@@ -2257,7 +2280,7 @@ function viewEmbudo(el) {
       ${c.ai && c.ai.siguiente ? `<p class="kc-ai"><span class="aiprob ${probCls(c.ai.probabilidad)}" title="Probabilidad de compra según la IA">${c.ai.probabilidad}%</span>${esc(c.ai.siguiente)}</p>` : prev ? `<p class="kc-msg">${esc(prev)}</p>` : ""}
       ${c.aiHandoff ? `<p class="kc-note">${esc(aiName())} pasó el chat a una persona${c.aiHandoff.reason ? " — " + esc(c.aiHandoff.reason) : ""}</p>` : ""}
       <div class="kc-meta">${winChip(c)}${v ? `<b class="tabnum kc-val">${money(v)}</b>` : ""}<span class="spacer"></span><span class="kc-time">${shortWhen(last)}</span></div>
-      <select class="in kc-stage" data-stage-of="${c.id}" aria-label="Etapa de ${esc(contactName(c))}">${pipe.stages.map(s => `<option ${s === st ? "selected" : ""}>${esc(s)}</option>`).join("")}</select></div>`;
+      <select class="in kc-stage" data-stage-of="${c.id}" aria-label="Etapa de ${esc(contactName(c))}">${pipe.stages.map(s => `<option value="${esc(s)}" ${s === st ? "selected" : ""}>${esc(stLabel(s, pipe))}</option>`).join("")}</select></div>`;
   };
   el.innerHTML = `<div class="page emb" style="max-width:none">
     <div class="page-head emb-head"><h1>Embudo</h1><span class="spacer"></span>
@@ -2267,14 +2290,14 @@ function viewEmbudo(el) {
       ${adm ? `<button class="btn icon-only" id="pipeAdd" title="Nuevo embudo" aria-label="Nuevo embudo">+</button>` : ""}</div>
     <div class="emb-filters"><label class="emb-search">${icon("buscar")}<input id="eq" placeholder="Buscar nombre, teléfono, mensaje" value="${esc(f.q || "")}" autocomplete="off"></label>
       <div class="kchips">${CHIPS.map(([k, t, fn]) => `<button class="${chip[0] === k ? "on" : ""}" data-chip="${k}">${t}${k ? ` <span class="tabnum">${inPipe.filter(fn).length}</span>` : ""}</button>`).join("")}
-        <button class="${f.showLost ? "on" : ""}" id="ef3">Perdidos</button></div>
+        <button class="${f.showLost ? "on" : ""}" id="ef3">${isDcdPipe(pipe) ? "No continuaron" : "Perdidos"}</button></div>
       <select class="in emb-owner" id="ef2" aria-label="Responsable"><option value="">Todos los responsables</option>${owners.map(o => `<option ${f.owner === o ? "selected" : ""}>${esc(o)}</option>`).join("")}</select>
       <span class="emb-sum"><b class="tabnum">${shown.length}</b> personas · <b class="tabnum">${money(shown.reduce((a, c) => a + val(c), 0))}</b></span></div>
     <div class="board kboard">${stages.map(st => {
       const cards = list.filter(c => stageOfC(c) === st).sort((a, b) => (needsHuman(b) - needsHuman(a)) || ((Math.max(b.lastInboundAt || 0, b.lastOutboundAt || 0) || b.stageAt || 0) - (Math.max(a.lastInboundAt || 0, a.lastOutboundAt || 0) || a.stageAt || 0)));
       const total = cards.reduce((a, c) => a + val(c), 0), lim = more[st] || 40, allOn = cards.length && cards.every(c => sel.has(c.id));
       return `<div class="col" data-stage="${esc(st)}" style="--st:${stColor(st, pipe.stages.indexOf(st))}">
-        <div class="col-head"><div class="kh-1"><input type="checkbox" data-pickall="${esc(st)}" ${allOn ? "checked" : ""} aria-label="Seleccionar todos en ${esc(st)}"><b>${esc(st)}</b></div>
+        <div class="col-head"><div class="kh-1"><input type="checkbox" data-pickall="${esc(st)}" ${allOn ? "checked" : ""} aria-label="Seleccionar todos en ${esc(st)}"><b>${esc(stLabel(st, pipe))}</b></div>
           <div class="kh-2"><span class="tabnum">${cards.length} ${cards.length === 1 ? "persona" : "personas"}</span>${total ? `<b class="tabnum">${money(total)}</b>` : ""}<span class="spacer"></span>
           ${adm && cards.length ? `<button class="link" data-difundir="${esc(st)}">Difundir</button>` : ""}</div></div>
         <div class="col-body">${cards.slice(0, lim).map(c => card(c, st)).join("")}
@@ -2282,7 +2305,7 @@ function viewEmbudo(el) {
           ${!cards.length ? '<p class="kempty">Sin personas aquí</p>' : ""}</div></div>`;
     }).join("")}</div>
     ${sel.size ? `<div class="bulkbar"><b>${sel.size} ${sel.size === 1 ? "seleccionada" : "seleccionadas"}</b>
-      <select class="in" id="bkStage"><option value="">Mover a…</option>${pipe.stages.map(s => `<option>${esc(s)}</option>`).join("")}</select>
+      <select class="in" id="bkStage"><option value="">Mover a…</option>${pipe.stages.map(s => `<option value="${esc(s)}">${esc(stLabel(s, pipe))}</option>`).join("")}</select>
       <select class="in" id="bkOwner"><option value="">Asignar a…</option>${owners.map(o => `<option>${esc(o)}</option>`).join("")}</select>
       <button class="btn sm" id="bkClear">Quitar selección</button></div>` : ""}</div>`;
   const board = $(".board", el);
@@ -2342,6 +2365,132 @@ function viewEmbudo(el) {
   });
 }
 
+// ======================= Tareas (cada persona con sus tareas, como en Kommo) =======================
+// Se guardan en la ficha (contacts/{id}.tasks): así las cubren los mismos permisos de los contactos.
+const nowLocal = () => new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 16);
+const taskDay = t => String(t.due || "").slice(0, 10);
+const taskState = t => t.done ? "done" : !t.due ? "sin" : (t.due.length > 10 ? t.due < nowLocal() : t.due < todayIso()) ? "late" : taskDay(t) === todayIso() ? "today" : "later";
+const openTasksOf = c => (c.tasks || []).filter(t => !t.done);
+const fmtDue = due => !due ? "Sin fecha" : (due.slice(0, 10) === todayIso() ? "Hoy" : due.slice(0, 10) === addDays(todayIso(), 1) ? "Mañana" : fmtDate(due.slice(0, 10))) + (due.length > 10 ? " · " + due.slice(11, 16) : "");
+async function addTask(c, t) {
+  const task = { id: Math.random().toString(36).slice(2, 10), text: t.text, due: t.due || "", owner: t.owner || c.owner || S.me.name, done: false, createdAt: Date.now(), by: S.me.name };
+  c.tasks = [...(c.tasks || []), task]; // se ve al instante
+  await fb.update("contacts/" + c.id, { tasks: c.tasks, ...stamp() });
+  await addNote(c, `📌 Tarea: ${t.text}${t.due ? " · " + fmtDue(t.due) : ""}${task.owner ? " · " + task.owner : ""}`, { kind: "task" });
+}
+async function doneTask(c, id, done = true) {
+  const t = (c.tasks || []).find(x => x.id === id); if (!t) return;
+  c.tasks = (c.tasks || []).map(x => x.id === id ? { ...x, done, doneAt: done ? Date.now() : null, doneBy: done ? S.me.name : "" } : x);
+  await fb.update("contacts/" + c.id, { tasks: c.tasks, ...stamp() });
+  if (done) await addNote(c, "✅ Tarea hecha: " + t.text, { kind: "task" });
+}
+function taskRow(c, t, withName) {
+  const st = taskState(t);
+  return `<div class="task ${st}"><input type="checkbox" data-tdone="${c.id}|${t.id}" ${t.done ? "checked" : ""} aria-label="Marcar como hecha"><div class="task-b"><span>${esc(t.text)}</span>
+    <small>${withName ? `<a href="#" data-topen="${c.id}">${esc(contactName(c))}</a> · ` : ""}<b class="due">${st === "late" ? "Vencida · " : ""}${esc(fmtDue(t.due))}</b>${t.owner ? " · " + esc(t.owner) : ""}</small></div></div>`;
+}
+function bindTasks(root, after) {
+  $$("[data-tdone]", root).forEach(x => x.onchange = async () => {
+    const [cid, tid] = x.dataset.tdone.split("|"), c = byId(S.allContacts, cid); if (!c) return;
+    try { await doneTask(c, tid, x.checked); toast(x.checked ? "Tarea hecha ✅" : "Tarea pendiente otra vez"); after && after(); } catch (e) { toast("No se pudo: " + errMsg(e)); }
+  });
+  $$("[data-topen]", root).forEach(a => a.onclick = e => { e.preventDefault(); openContact(a.dataset.topen); });
+}
+const taskForm = (p, c) => `<div class="task-new"><input class="in full" id="${p}Tx" placeholder="Ej: preguntarle cómo va con la lectura">
+  <input class="in" type="datetime-local" id="${p}Due" value="${addDays(todayIso(), 1)}T09:00" aria-label="Fecha y hora">
+  <select class="in" id="${p}Ow" aria-label="Responsable">${ownerOptions().map(n => `<option ${(c.owner || S.me.name) === n ? "selected" : ""}>${esc(n)}</option>`).join("")}</select>
+  <button class="btn primary" type="button" id="${p}Add">Agregar tarea</button></div>`;
+function bindTaskForm(p, c, after) {
+  const b = $("#" + p + "Add"); if (!b) return;
+  b.onclick = async () => {
+    const text = $("#" + p + "Tx").value.trim(); if (!text) return toast("Escribe la tarea.");
+    b.disabled = true;
+    try { await addTask(c, { text, due: $("#" + p + "Due").value, owner: $("#" + p + "Ow").value }); $("#" + p + "Tx").value = ""; toast("Tarea agregada"); after && after(); }
+    catch (e) { toast("No se pudo: " + errMsg(e)); }
+    b.disabled = false;
+  };
+}
+// Pendientes: las tareas de las fichas y los seguimientos programados (los que crean las automatizaciones)
+function pendingTasks(mineOnly) {
+  const out = [], mine = o => !mineOnly || !o || o === S.me.name;
+  S.contacts.forEach(c => {
+    if (c.archived) return;
+    openTasksOf(c).forEach(t => { if (mine(t.owner)) out.push({ c, t }); });
+    if (c.nextDate && isoRe.test(c.nextDate) && mine(c.owner)) out.push({ c, t: { id: "seg", text: c.nextAction || "Seguimiento", due: c.nextDate, owner: c.owner, seg: true } });
+  });
+  return out.sort((a, b) => String(a.t.due || "9").localeCompare(String(b.t.due || "9")));
+}
+const tasksDueCount = () => pendingTasks(!isAdmin()).filter(x => ["late", "today"].includes(taskState(x.t))).length;
+function viewTareas(el) {
+  const mine = S.tMine ?? !isAdmin(), list = pendingTasks(mine), t1 = addDays(todayIso(), 1);
+  const groups = [["Vencidas", x => taskState(x.t) === "late"], ["Hoy", x => taskState(x.t) === "today"], ["Mañana", x => taskDay(x.t) === t1],
+    ["Próximas", x => taskDay(x.t) > t1], ["Sin fecha", x => !x.t.due]];
+  const row = x => x.t.seg ? `<div class="task ${taskState(x.t)}"><input type="checkbox" data-segdone="${x.c.id}" aria-label="Marcar como hecho"><div class="task-b"><span>${esc(x.t.text)}</span><small><a href="#" data-topen="${x.c.id}">${esc(contactName(x.c))}</a> · <b class="due">${taskState(x.t) === "late" ? "Vencido · " : ""}${esc(fmtDue(x.t.due))}</b> · seguimiento</small></div></div>` : taskRow(x.c, x.t, true);
+  el.innerHTML = `<div class="page"><div class="page-head"><h1>Tareas</h1><span class="sub">Lo que hay que hacer con cada persona.</span><span class="spacer"></span>
+    <label class="switch sm"><input type="checkbox" id="tMine" ${mine ? "checked" : ""}> <span>Solo las mías</span></label></div>
+    ${list.length ? groups.map(([g, fn]) => { const xs = list.filter(fn); return xs.length ? `<h2 class="sec-t">${g} <span class="muted tabnum">${xs.length}</span></h2><div class="card tasks">${xs.slice(0, 200).map(row).join("")}</div>` : ""; }).join("")
+      : `<div class="empty"><p><b>No hay tareas pendientes.</b></p><p>Agrégalas desde la ficha de cada persona, en la pestaña «Tarea». Las automatizaciones también pueden programar seguimientos.</p></div>`}</div>`;
+  $("#tMine").onchange = e => { S.tMine = e.target.checked; renderShell(); };
+  bindTasks(el);
+  $$("[data-segdone]", el).forEach(x => x.onchange = async () => {
+    const c = byId(S.allContacts, x.dataset.segdone); if (!c) return;
+    try { await fb.update("contacts/" + c.id, { nextDate: "", ...stamp() }); await addNote(c, "✅ Seguimiento hecho: " + (c.nextAction || "Seguimiento"), { kind: "task" }); toast("Hecho ✅"); }
+    catch (e) { toast("No se pudo: " + errMsg(e)); }
+  });
+}
+
+// ======================= Respuestas rápidas (en el chat: escribe / y elige) =======================
+const DCD_QUICK = [
+  { id: "plan", title: "Plan de lectura", text: "Aquí tienes tu plan de lectura bíblica gratis, {nombre}:\nhttps://claude.ai/artifact/4LE8bUeRjZw2KNdqJt1uGm\n\nÁbrelo siempre desde el mismo celular y el mismo navegador para no perder tu avance 🙌" },
+  { id: "oracion", title: "Oración", text: "{nombre}, estamos orando por ti 🙏 Que el Señor te dé paz y te acompañe hoy. Si quieres, cuéntanos por qué quieres que oremos." },
+  { id: "animo", title: "Ánimo para seguir", text: "Hola, {nombre} 🙌 ¿Cómo vas con la lectura? Si te atrasaste, no pasa nada: sigue desde donde ibas. Aquí estamos para acompañarte 💛" },
+  { id: "gracias", title: "Gracias por escribir", text: "¡Gracias por escribirnos, {nombre}! Aquí estamos para acompañarte. Un abrazo, Vale y Juli." },
+];
+const quickKey = () => dcdMode() ? "dcd" : "cd";
+const quickList = () => { const d = S.quick || {}; return Array.isArray(d[quickKey()]) ? d[quickKey()] : dcdMode() ? DCD_QUICK : []; };
+function quickSection() {
+  return `<h2 class="sec-t">Respuestas rápidas</h2>
+    <p class="muted" style="max-width:70ch">Textos guardados para el chat: en el mensaje escribe <b>/</b> (o toca ⚡) y elige uno. {nombre} se cambia por el nombre de la persona.</p>
+    <div class="qr-list" id="qrList">${quickList().map(r => qrItem(r)).join("")}</div>
+    <div class="chrow" style="margin:8px 0 22px"><button class="btn" id="qrAdd" type="button">+ Agregar respuesta</button><button class="btn primary" id="qrSave" type="button">Guardar respuestas</button></div>`;
+}
+const qrItem = (r = {}) => `<div class="card qr-item" data-qid="${esc(r.id || "")}"><div class="chrow"><input class="in" data-qt value="${esc(r.title || "")}" placeholder="Título (ej: Oración)"><button class="link" type="button" data-qdel>Eliminar</button></div><textarea class="in" data-qx rows="3" placeholder="Texto de la respuesta">${esc(r.text || "")}</textarea></div>`;
+function bindQuickSection(el) {
+  if (!$("#qrList", el)) return;
+  const bindDel = () => $$("[data-qdel]", el).forEach(b => b.onclick = () => b.closest(".qr-item").remove());
+  bindDel();
+  $("#qrAdd").onclick = () => { $("#qrList").insertAdjacentHTML("beforeend", qrItem()); bindDel(); $$("#qrList [data-qt]").pop().focus(); };
+  $("#qrSave").onclick = async () => {
+    const list = $$(".qr-item", el).map(d => ({ id: d.dataset.qid || Math.random().toString(36).slice(2, 9), title: $("[data-qt]", d).value.trim(), text: $("[data-qx]", d).value.trim() })).filter(r => r.title && r.text);
+    try { await fb.set("settings/respuestas", { [quickKey()]: list }); toast("Respuestas rápidas guardadas"); } catch (e) { toast("No se pudo guardar: " + errMsg(e)); }
+  };
+}
+function bindQuickReplies(c) {
+  const pop = $("#qrPop"), ta = $("#ctext");
+  if (!pop || !ta) return;
+  let qi = 0;
+  const show = f => {
+    const xs = quickList().filter(r => norm(r.title + " " + r.text).includes(norm(f)));
+    if (!xs.length) { pop.hidden = true; return; }
+    qi = Math.min(qi, xs.length - 1);
+    pop.innerHTML = xs.map((r, i) => `<button type="button" class="${i === qi ? "on" : ""}" data-qr="${esc(r.id)}"><b>${esc(r.title)}</b><span>${esc(r.text.slice(0, 90))}${r.text.length > 90 ? "…" : ""}</span></button>`).join("")
+      + (isAdmin() ? '<a href="#plantillas" class="qr-edit">Editar respuestas rápidas</a>' : "");
+    pop.hidden = false;
+    $$("[data-qr]", pop).forEach(b => b.onmousedown = e => { e.preventDefault(); pick(b.dataset.qr); });
+  };
+  const pick = id => { const r = quickList().find(x => x.id === id); if (!r) return; ta.value = fillTpl(r.text, c); setDraft(c, ta.value); pop.hidden = true; ta.focus(); };
+  ta.addEventListener("input", () => { if (ta.value.startsWith("/")) { qi = 0; show(ta.value.slice(1)); } else pop.hidden = true; });
+  ta.addEventListener("keydown", e => {
+    if (pop.hidden) return;
+    const xs = $$("[data-qr]", pop);
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); qi = (qi + (e.key === "ArrowDown" ? 1 : xs.length - 1)) % xs.length; show(ta.value.startsWith("/") ? ta.value.slice(1) : ""); }
+    else if (e.key === "Enter" || e.key === "Tab") { e.preventDefault(); e.stopImmediatePropagation(); xs[qi] && pick(xs[qi].dataset.qr); } // que Enter no envíe el mensaje
+    else if (e.key === "Escape") pop.hidden = true;
+  });
+  ta.addEventListener("blur", () => setTimeout(() => { pop.hidden = true; }, 150));
+  if ($("#cquick")) $("#cquick").onclick = () => { qi = 0; if (pop.hidden) { show(""); ta.focus(); } else pop.hidden = true; };
+}
+
 // ======================= Vista: Contactos =======================
 function viewContactos(el) {
   const f = S.conF || {}, q = norm(S.search);
@@ -2381,7 +2530,13 @@ const C_FIELDS = [
     ["owner", "Responsable", "team"], ["reorderDays", "Recompra cada (días)", "num"], ["tags", "Etiquetas (separadas por coma)", "tags"], ["looking", "Qué busca", "wide"]]],
   ["Seguimiento", [["nextDate", "Próx. seguimiento", "date"], ["nextAction", "Qué hacer"], ["obs", "Observaciones", "textarea"]]],
 ];
-function openContact(id) {
+// En Días con Dios la ficha muestra solo lo que sirve para acompañar a la persona
+const C_FIELDS_DCD = [
+  ["Persona", [["name", "Nombre"], ["phone", "WhatsApp", "tel"], ["email", "Correo", "email"], ["city", "Ciudad"]]],
+  ["Comunidad", [["pipeline", "Embudo", "pipes"], ["stage", "Etapa", "stages"], ["owner", "Responsable", "team"], ["tags", "Etiquetas (separadas por coma)", "tags"]]],
+  ["Notas", [["obs", "Observaciones", "textarea"]]],
+];
+function openContact(id, tab) {
   const dp = dcdMode() && viewPipes()[0];
   const c = id ? byId(S.contacts, id) : dp && /dias con dios/.test(norm(dp.name)) ? { stage: dp.stages[0], pipeline: dp.id, tags: ["Días con Dios"], type: "Prospecto", segment: "Días con Dios", owner: S.me.name }
     : { stage: "Nuevo", type: "Prospecto", segment: "Hoteles", owner: S.me.name };
@@ -2395,30 +2550,38 @@ function openContact(id) {
     }
     if (Array.isArray(t) || t === "team" || t === "stages") {
       const opts = t === "team" ? ownerOptions() : t === "stages" ? stagesOf(c) : t;
-      return `<div><label class="lb" for="cf_${k}">${label}</label><select class="in" id="cf_${k}" data-k="${k}"><option value="">—</option>${[...new Set([...opts, ...(v && !opts.includes(String(v)) ? [String(v)] : [])])].map(o => `<option ${String(v) === o ? "selected" : ""}>${esc(o)}</option>`).join("")}</select></div>`;
+      return `<div><label class="lb" for="cf_${k}">${label}</label><select class="in" id="cf_${k}" data-k="${k}"><option value="">—</option>${[...new Set([...opts, ...(v && !opts.includes(String(v)) ? [String(v)] : [])])].map(o => `<option value="${esc(o)}" ${String(v) === o ? "selected" : ""}>${esc(t === "stages" ? stLabel(o, pipeOf(c)) : o)}</option>`).join("")}</select></div>`;
     }
     if (t === "textarea") return `<div class="full"><label class="lb" for="cf_${k}">${label}</label><textarea class="in" id="cf_${k}" data-k="${k}" rows="3">${esc(v)}</textarea></div>`;
     return `<div class="${t === "wide" ? "full" : ""}"><label class="lb" for="cf_${k}">${label}</label><input class="in" id="cf_${k}" data-k="${k}" type="${["tel", "email", "date"].includes(t) ? t : t === "num" ? "number" : "text"}" value="${esc(v)}"></div>`;
   };
-  const extra = c.extra && Object.keys(c.extra).length ? `<fieldset class="fs"><legend>Datos del Excel (${esc(c.sourceSheet || "")})</legend><div class="grid2">${Object.entries(c.extra).map(([k, v]) => `<div><label class="lb">${esc(k)}</label><div>${esc(v)}</div></div>`).join("")}</div></fieldset>` : "";
+  const extra = c.extra && Object.keys(c.extra).length ? `<fieldset class="fs"><legend>Datos del Excel${c.sourceSheet ? " (" + esc(c.sourceSheet) + ")" : ""}</legend><div class="grid2">${Object.entries(c.extra).map(([k, v]) => `<div><label class="lb">${esc(k)}</label><div>${esc(v)}</div></div>`).join("")}</div></fieldset>` : "";
   const qs = id ? S.quotes.filter(q => q.contactId === id) : [];
   m.innerHTML = `<form id="cform"><div class="mh"><h2>${id ? esc(contactName(c)) : "Nuevo contacto"}</h2>
       ${id && waLink(c.phone) ? `<a class="btn sm" href="${waLink(c.phone)}" target="_blank" rel="noopener">WhatsApp</a>` : ""}
-      ${id ? `<button class="btn sm" type="button" id="cconv">Conversación</button><button class="btn sm" type="button" id="cquote">Nueva cotización</button>` : ""}
+      ${id ? `<button class="btn sm" type="button" id="cconv">Conversación</button>${dcdMode() ? "" : '<button class="btn sm" type="button" id="cquote">Nueva cotización</button>'}` : ""}
       <button class="iconbtn" type="button" id="cx" aria-label="Cerrar">✕</button></div>
     <div class="mb">${id && c.updatedAt ? `<small class="muted">Última modificación: ${fmtDT(c.updatedAt)}${c.updatedBy ? " · por " + esc(c.updatedBy) : ""}</small>` : ""}
-      ${C_FIELDS.map(([g, fs]) => `<fieldset class="fs"><legend>${g}</legend><div class="grid2">${fs.map(field).join("")}</div></fieldset>`).join("")}
+      ${id ? '<div class="ficha-l">' : ""}${(dcdMode() ? C_FIELDS_DCD : C_FIELDS).map(([g, fs]) => `<fieldset class="fs"><legend>${g}</legend><div class="grid2">${fs.map(field).join("")}</div></fieldset>`).join("")}
       ${(() => { const ri = id && reorderInfo(c); return ri ? `<fieldset class="fs"><legend>Reposición</legend><div>Última compra: <b>${fmtDate(new Date(ri.last).toISOString().slice(0, 10))}</b>${ri.items ? " · " + esc(ri.items) : ""}${ri.total ? " · " + money(ri.total) : ""}</div>
         <div>Próxima compra estimada: <b>${fmtDate(ri.dueIso)}</b> <span class="muted">(cada ${ri.days} días, ${esc(ri.how)})</span></div></fieldset>` : ""; })()}
       ${qs.length ? `<fieldset class="fs"><legend>Cotizaciones</legend>${qs.map(q => `<div><a href="#" data-q="${q.id}">${esc(q.number)}</a> · ${money(q.total)} · ${esc(q.status)} · <span class="muted">${fmtDT(q.createdAt)}</span></div>`).join("")}</fieldset>` : ""}
       ${extra}
-      ${id ? `<fieldset class="fs"><legend>Historial</legend><div style="display:flex;gap:8px"><input class="in" id="cnoteIn" placeholder="Agregar nota: ej. llamé, pidió muestras"><button class="btn" type="button" id="cnoteAdd">Agregar</button></div><div class="lastmsgs" id="chist"><span class="muted">Cargando…</span></div></fieldset>` : ""}
+      ${id ? `</div><div class="ficha-r"><div class="tl-tabs" role="tablist"><button type="button" class="${tab === "tarea" ? "" : "on"}" data-tl="nota">Nota</button><button type="button" class="${tab === "tarea" ? "on" : ""}" data-tl="tarea">Tarea</button></div>
+        <div class="tl-compose" id="tlNota" ${tab === "tarea" ? "hidden" : ""}><input class="in" id="cnoteIn" placeholder="${dcdMode() ? "Ej: la llamé, va en Génesis 12" : "Agregar nota: ej. llamé, pidió muestras"}"><button class="btn primary" type="button" id="cnoteAdd">Guardar nota</button></div>
+        <div class="tl-compose" id="tlTarea" ${tab === "tarea" ? "" : "hidden"}>${taskForm("ft", c)}</div>
+        <div id="ftasks"></div><p class="eyebrow" style="margin:6px 0 0">Actividad</p><div class="tl" id="chist"><span class="muted">Cargando…</span></div></div>` : ""}
     </div>
     <div class="mf">${id && isAdmin() ? '<button class="btn danger" type="button" id="cdel">Eliminar</button>' : ""}<span class="spacer"></span><button class="btn" type="button" id="cc">Cancelar</button><button class="btn primary" type="submit">Guardar</button></div></form>`;
+  m.classList.toggle("wide-ficha", !!id);
+  const drawTasks = () => { const box = $("#ftasks"); if (!box) return; const xs = openTasksOf(c).sort((a, b) => String(a.due || "9").localeCompare(String(b.due || "9")));
+    box.innerHTML = xs.length ? `<p class="eyebrow" style="margin:6px 0 4px">Tareas pendientes</p><div class="tasks">${xs.map(t => taskRow(c, t)).join("")}</div>` : ""; bindTasks(box, drawTasks); };
+  if (id) { drawTasks(); bindTaskForm("ft", c, drawTasks);
+    $$("[data-tl]", m).forEach(b => b.onclick = () => { $$("[data-tl]", m).forEach(x => x.classList.toggle("on", x === b)); $("#tlNota").hidden = b.dataset.tl !== "nota"; $("#tlTarea").hidden = b.dataset.tl !== "tarea"; }); }
   let unsub = null;
   if (id) unsub = fb.watch(`contacts/${id}/messages`, list => { const h = $("#chist"); if (h) { h.innerHTML = list.map(m => bubble(m)).join("") || '<span class="muted">Sin mensajes ni notas.</span>'; hydrateMedia(h); } }, { orderBy: ["ts", "desc"], limit: 50 });
   const close = () => { unsub && unsub(); m.close(); };
-  m.onclose = () => { unsub && unsub(); };
+  m.onclose = () => { unsub && unsub(); m.classList.remove("wide-ficha"); };
   $("#cx").onclick = $("#cc").onclick = close;
   if ($("#cconv")) $("#cconv").onclick = () => { close(); go("conv", id); };
   if ($("#cquote")) $("#cquote").onclick = () => { close(); openQuote(null, id); };
@@ -2435,7 +2598,8 @@ function openContact(id) {
     const dup = pid && S.allContacts.find(x => x.id !== id && phoneId(x.phone) === pid);
     if (dup && !await ask(`Ese WhatsApp ya es de ${contactName(dup)}. ¿Guardar de todas formas?`, "Guardar igual")) return;
     try {
-      if (id) { if (data.stage !== c.stage) data.stageAt = Date.now(); await fb.update("contacts/" + id, { ...data, ...stamp() }); }
+      if (id) { const prevSt = c.stage || "Nuevo"; if (data.stage && data.stage !== prevSt) data.stageAt = Date.now(); await fb.update("contacts/" + id, { ...data, ...stamp() });
+        if (data.stage && data.stage !== prevSt) addNote(c, "🔀 Etapa: " + stLabel(prevSt, pipeOf(c)) + " → " + stLabel(data.stage, pipeOf({ ...c, ...data })), { kind: "stage" }).catch(() => {}); }
       else {
         // Con teléfono, el id es el número: así los mensajes de WhatsApp llegan a la misma ficha
         const newId = pid && !S.allContacts.some(x => x.id === "wa_" + pid) ? "wa_" + pid : fb.newId("contacts");
@@ -3705,11 +3869,12 @@ function viewPlantillas(el) {
     <p class="muted" style="max-width:70ch">El mensaje sugerido en Hoy sale de la plantilla de cada situación. Puedes usar {nombre}, {producto}, {precio}, {cotizacion}, {total}, {hotel}, {asesor} y {empresa}.
       Si la plantilla está aprobada en WhatsApp (Meta), escribe su nombre exacto para poder enviarla cuando la ventana de 24 h esté cerrada.</p>
     ${!list.length && isAdmin() && !dcdMode() ? `<div class="empty"><p>No hay plantillas guardadas: se usan las de ejemplo.</p><button class="btn primary" id="seed">Crear las plantillas de ejemplo</button></div>` : ""}
-    ${isAdmin() ? waTplSection() : ""}
+    ${isAdmin() ? quickSection() : ""}${isAdmin() ? waTplSection() : ""}
     <h2 class="sec-t">Plantillas del CRM</h2>
     <div style="display:grid;gap:10px;margin-top:12px">${(list.length || dcdMode() ? list : DEFAULT_TEMPLATES).map(t => `<div class="card" style="padding:14px 16px;cursor:${list.length ? "pointer" : "default"}" data-id="${t.id || ""}">
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><b>${esc(t.name)}</b><span class="pill">${esc(SITUATIONS[t.key] || t.key || "Otra")}</span>${t.waName ? `<span class="pill ${!t.waStatus || t.waStatus === "APPROVED" ? "green" : t.waStatus === "REJECTED" ? "red" : ""}">WhatsApp: ${esc(t.waName)}${t.waStatus && t.waStatus !== "APPROVED" ? " · " + esc(WA_ST[t.waStatus] || t.waStatus) : ""}</span>` : ""}</div>
       <p style="margin:6px 0 0;white-space:pre-wrap">${esc(t.text)}</p></div>`).join("")}</div></div>`;
+  bindQuickSection(el);
   if ($("#nt")) $("#nt").onclick = () => openTemplate(null);
   if ($("#nwt")) $("#nwt").onclick = () => openWaTemplate();
   if ($("#syncWt")) $("#syncWt").onclick = async e => { const b = e.currentTarget; b.disabled = true; b.textContent = "Consultando a Meta…";
