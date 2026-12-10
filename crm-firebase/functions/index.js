@@ -322,7 +322,7 @@ exports.asesoraVirtual = onDocumentCreated({ document: "contacts/{cid}/messages/
 // Cotización en PDF: se genera al vuelo desde la base de datos y se comparte con un enlace secreto por cotización
 // (WhatsApp, Telegram y Messenger descargan el archivo desde ese enlace). Datos de la empresa en settings/cotizacion.
 const QPDF = require("./cotizacion-pdf");
-const PUBLIC_URL = "https://housechat.web.app";
+const PUBLIC_URL = "https://diascondios.web.app";
 async function quoteLink(qid) {
   const ref = db.doc("quotes/" + qid), q = await ref.get();
   if (!q.exists) throw new Error("La cotización no existe.");

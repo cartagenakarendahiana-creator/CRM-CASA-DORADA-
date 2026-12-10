@@ -8,7 +8,7 @@ const crypto = require("crypto");
 const b64u = buf => Buffer.from(buf).toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 const unb64u = s => Buffer.from(String(s || "").replace(/-/g, "+").replace(/_/g, "/"), "base64");
 const hmac = (key, data) => crypto.createHmac("sha256", key).update(data).digest();
-const SUBJECT = "https://housechat.web.app";
+const SUBJECT = "https://diascondios.web.app";
 
 // Cifra el contenido para un dispositivo (aes128gcm, un solo registro)
 function encrypt(payload, p256dh, authSecret, { salt = crypto.randomBytes(16), ecdh } = {}) {

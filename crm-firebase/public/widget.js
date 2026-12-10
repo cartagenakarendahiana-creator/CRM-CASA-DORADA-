@@ -1,5 +1,5 @@
 /* Chat web de Días con Dios
-   Pega en tu página:  <script src="https://crm-casa-dorada.web.app/widget.js" defer></script>
+   Pega en tu página:  <script src="https://diascondios.web.app/widget.js" defer></script>
    Los mensajes llegan a Conversaciones en el CRM y la asesora virtual puede responderlos. */
 (function () {
   if (window.__houseChat) return; window.__houseChat = true;
