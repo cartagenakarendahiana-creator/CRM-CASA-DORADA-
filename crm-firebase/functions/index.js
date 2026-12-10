@@ -924,7 +924,12 @@ exports.purgaCasaDorada = onCall({ region: REGION, invoker: "public", timeoutSec
   const huella = ids => crypto.createHash("sha256").update([...ids].sort().join("\n")).digest("hex");
   const out = { probar, total: all.length, borrar: borrar.length, limpiar: limpiar.length, huellaBorrar: huella(borrar), huellaLimpiar: huella(limpiar), colecciones: {}, borrados: 0, limpiados: 0 };
   for (const name of ["orders", "quotes", "products", "promos", "priceLists", "carts"]) out.colecciones[name] = (await db.collection(name).count().get()).data().count;
-  if (probar) return out;
+  if (probar) { // los que llegaron después de la copia de seguridad (d.desde, en ms): nombre, etiquetas y origen, sin teléfono
+    const desde = Number(d.desde) || 0;
+    out.recientes = all.filter(s => borrar.includes(s.id) && (s.get("createdAt") || 0) >= desde && desde)
+      .map(s => ({ nombre: s.get("name") || "(sin nombre)", etiquetas: s.get("tags") || [], creado: new Date(s.get("createdAt") || 0).toISOString(), origen: s.get("source") || s.get("lastChannel") || "" }));
+    return out;
+  }
   if (d.huellaBorrar !== out.huellaBorrar || d.huellaLimpiar !== out.huellaLimpiar)
     throw new HttpsError("failed-precondition", `La lista cambió desde la revisión (hoy: ${borrar.length} a borrar, ${limpiar.length} a limpiar). No se borró nada.`);
   for (let i = 0; i < borrar.length; i += 25) {
