@@ -72,7 +72,7 @@ module.exports = function copiloto({ db, apiKey, client: injected }) {
     return { cref, contact, cfg, msgs, promos, stages: (pipe && pipe.stages) || STAGES, aiName: cfg.name || "Sofía",
       products: require("./stock").applyStock(prodS.docs.map(d => ({ id: d.id, ...d.data() })), cfg) };
   }
-  const business = ctx => `Negocio: ${ctx.cfg.empresa || "Casa Dorada"} (textiles para el hogar y hoteles, Colombia). Moneda: pesos colombianos.
+  const business = ctx => `Organización: Días con Dios (comunidad de lectura bíblica, Colombia).
 ${ctx.cfg.instructions ? "Políticas del negocio:\n" + String(ctx.cfg.instructions).slice(0, 2500) : ""}`;
 
   async function analizar(cid) {

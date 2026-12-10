@@ -1,4 +1,4 @@
-/* Chat web de House Chat · Casa Dorada
+/* Chat web de Días con Dios
    Pega en tu página:  <script src="https://crm-casa-dorada.web.app/widget.js" defer></script>
    Los mensajes llegan a Conversaciones en el CRM y la asesora virtual puede responderlos. */
 (function () {
@@ -45,11 +45,11 @@
     '.tease b{display:block;font-size:12px;color:var(--c);margin-bottom:2px}.tease .tx{position:absolute;top:4px;right:6px;border:0;background:transparent;color:#999;font-size:16px;cursor:pointer;padding:2px 6px}' +
     '@keyframes up{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}' +
     '</style>' +
-    '<div class="panel" part="panel"><div class="head"><div class="dot">CD</div><div><b class="t"></b><small>Respondemos en minutos</small></div><button class="x" aria-label="Cerrar">×</button></div>' +
+    '<div class="panel" part="panel"><div class="head"><div class="dot">DD</div><div><b class="t"></b><small>Respondemos en minutos</small></div><button class="x" aria-label="Cerrar">×</button></div>' +
     '<div class="body" role="log" aria-live="polite"></div>' +
     '<form class="ask" style="display:none"><p>Para atenderte mejor, cuéntanos:</p><input name="n" placeholder="Tu nombre" required maxlength="80"><input name="p" placeholder="Tu celular (opcional)" inputmode="tel" maxlength="20"><button>Empezar chat</button></form>' +
     '<form class="foot"><textarea rows="1" placeholder="Escribe un mensaje" maxlength="1000"></textarea><button aria-label="Enviar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12l16-8-6 16-2.5-6.5z"/><path d="M11.5 13.5L20 4"/></svg></button></form>' +
-    '<div class="brand">House Chat</div></div>' +
+    '<div class="brand">Días con Dios</div></div>' +
     '<div class="tease" role="status"><button class="tx" aria-label="Cerrar">×</button><b class="tt"></b><span class="tm"></span></div>' +
     '<button class="fab" aria-label="Abrir chat"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg><span class="badge"></span></button>';
   var $ = function (s) { return root.querySelector(s); };

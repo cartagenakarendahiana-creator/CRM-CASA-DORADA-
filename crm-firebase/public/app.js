@@ -108,7 +108,7 @@ function subPipes() {
   const cur = (S.embF || {}).pipe || viewPipes()[0].id;
   return `<div class="subnav">${viewPipes().map(p => `<button data-pipego="${esc(p.id)}" class="${p.id === cur ? "on" : ""}">${esc(p.name)}<span class="count soft">${S.contacts.filter(c => !c.archived && (c.pipeline || "ventas") === p.id).length}</span></button>`).join("")}</div>`;
 }
-// Embudos que trae House Chat (se crean una vez si no existen; la administradora puede renombrarlos o borrarlos)
+// Embudos que trae el CRM (se crean una vez si no existen; la administradora puede renombrarlos o borrarlos)
 const BASE_PIPES = [
   { id: "hoteles", name: "Línea Hotelera", stages: ["Nuevo", "Contactado", "Muestra o visita", "Cotización enviada", "Negociación", "Ganado", "Perdido"] },
   { id: "distribuidores", name: "Distribuidores", stages: ["Nuevo", "Contactado", "Catálogo enviado", "Cotización enviada", "Negociación", "Ganado", "Perdido"] },
@@ -232,7 +232,7 @@ if (!fb.configured) {
   });
 }
 
-const APP_NAME = "House Chat";
+const APP_NAME = "Días con Dios";
 function renderLogin(err) {
   root.innerHTML = `<div class="login"><form class="card" id="lf">
     ${dcdMode() ? `<div class="brand login-brand dcd-word"><img src="logo-dcd-texto.png" alt="Días con Dios"></div>` : `<div class="brand login-brand"><img class="brand-logo" src="logo-hc.svg" alt=""><div><b>${APP_NAME}</b><small>CRM · ${esc(EMPRESA)}</small></div></div>`}
@@ -269,7 +269,7 @@ const ADMIN_ONLY = new Set(["lineabase", "segmentos", "listas", "ventacruzada", 
 // así al recargar nunca aparece Casa Dorada ni un instante.
 const lsGet = k => { try { return localStorage.getItem(k); } catch { return null; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
-const dcdMode = () => S.aiLoaded ? (S.ai || {}).mode === "dcd" : (lsGet("crm-mode") || "dcd") === "dcd";
+const dcdMode = () => true; // El CRM es solo de Días con Dios (Casa Dorada se retiró)
 const SALES_PAGES = new Set(["pedidos", "cotizaciones", "cartera", "carritos", "oportunidades", "reposicion", "productos", "promociones", "listas", "ventacruzada", "lineabase", "anuncios", "metricas"]);
 const isDcdContact = c => (c.tags || []).some(t => /dias con dios/.test(norm(t))) || /dias con dios/.test(norm((pipeOf(c) || {}).name));
 const DCD_COLOR = "#8a6a35"; // igual que en functions/canales.js
@@ -449,10 +449,9 @@ const NAV_ALIAS = { canales: "integraciones", conectores: "integraciones", apps:
 const navOn = k => S.view === k || NAV_ALIAS[S.view] === k;
 const NAV = [
   [null, [["hoy", "Hoy"], ["conv", "Conversaciones"], ["embudo", "Embudo"], ["contactos", "Contactos"]]],
-  ["Ventas", [["pedidos", "Pedidos"], ["cotizaciones", "Cotizaciones"], ["cartera", "Cartera"], ["carritos", "Carritos"], ["oportunidades", "Oportunidades"], ["reposicion", "Avisos de reposición"], ["agenda", "Agenda"]]],
-  ["Catálogo", [["productos", "Productos"], ["promociones", "Promociones"], ["listas", "Precios mayoristas"], ["ventacruzada", "Venta cruzada"]]],
-  ["Crecimiento", [["campanas", "Campañas"], ["segmentos", "Segmentos"], ["formularios", "Formularios"], ["anuncios", "Anuncios"], ["captacion", "Comentarios y web"], ["plantillas", "Plantillas"]]],
-  ["Análisis", [["metricas", "Métricas"], ["calificaciones", "Calificaciones"], ["lineabase", "Línea base"]]],
+  ["Comunidad", [["agenda", "Agenda"]]],
+  ["Crecimiento", [["campanas", "Campañas"], ["segmentos", "Segmentos"], ["formularios", "Formularios"], ["captacion", "Comentarios y web"], ["plantillas", "Plantillas"]]],
+  ["Análisis", [["calificaciones", "Calificaciones"]]],
   ["Configuración", [["equipo", "Equipo"], ["integraciones", "Integraciones"], ["automatizaciones", "Automatizaciones"], ["importar", "Importar Excel"], ["exportar", "Exportar Excel"], ["asesora", "Configuración"]]],
 ];
 function renderShell() {
@@ -479,7 +478,7 @@ function renderShell() {
     </aside>
     <main class="main">
       <div class="topbar-mobile"><button class="iconbtn" id="menuBtn" aria-label="Menú">${icon("menu")}</button>${dcdMode() && !dcdCfg().logo ? `<img class="dcd-word-sm" src="logo-dcd-texto.png" alt="Días con Dios">` : `<img class="brand-logo sm" src="${esc(brandLogo())}" alt=""><b class="brand-name">${esc(brandName())}</b>`}</div>
-      ${pushBanner()}${waAlert()}${dcdMode() && isAdmin() ? `<div class="banner"><span>🙏 Modo Días con Dios. <a href="#asesora" id="dcdGo">Cambiar modo</a></span></div>` : ""}${!anyChannel() ? `<div class="banner"><span>Aún no hay canales conectados: los mensajes se abren en tu WhatsApp y los registras aquí. ${isAdmin() ? '<a href="#canales">Conectar canales</a>' : ""}</span></div>` : ""}
+      ${pushBanner()}${waAlert()}${!anyChannel() ? `<div class="banner"><span>Aún no hay canales conectados: los mensajes se abren en tu WhatsApp y los registras aquí. ${isAdmin() ? '<a href="#canales">Conectar canales</a>' : ""}</span></div>` : ""}
       <div class="view" id="view"></div>
     </main></div>`;
   $$("[data-pipego]").forEach(b => b.onclick = () => { $("#side").classList.remove("open"); S.embF = { ...(S.embF || {}), pipe: b.dataset.pipego, seg: "" }; S.embMore = {}; S.embSel && S.embSel.clear(); renderShell(); });
@@ -535,6 +534,7 @@ const probCls = p => (p >= 70 ? "hi" : p >= 40 ? "mid" : "lo");
 const SENT_ICON = { Positivo: "🙂", Neutral: "😐", Negativo: "🙁" };
 // Tarjeta con el análisis de la IA (contacts.ai, lo deja la función copiloto)
 function aiInsight(c, wide) {
+  return ""; // Era el análisis de ventas (probabilidad de compra) de Casa Dorada
   const a = c.ai, busy = S.cpBusy === "an:" + c.id;
   if (!a) return `<div class="aicard empty${wide ? " wide" : ""}"><div class="aic-h">${icon("asesora")}<b>Análisis con IA</b></div>
     <p class="muted">${busy ? "Analizando la conversación…" : c.lastInboundAt ? "Se analiza solo en unos minutos." : "Se analiza solo cuando el cliente escriba."}</p>
@@ -651,7 +651,7 @@ function actionText(a = {}) {
 }
 function viewAutomatizaciones(el) {
   const adm = isAdmin(), list = (S.automations || []).slice().sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
-  el.innerHTML = `<div class="page"><div class="page-head"><h1>Automatizaciones</h1><span class="sub">Cuando pasa algo, House Chat hace el trabajo repetitivo por ti.</span><span class="spacer"></span>
+  el.innerHTML = `<div class="page"><div class="page-head"><h1>Automatizaciones</h1><span class="sub">Cuando pasa algo, el CRM hace el trabajo repetitivo por ti.</span><span class="spacer"></span>
       ${adm ? '<button class="btn primary" id="newRule">+ Nueva automatización</button>' : ""}</div>
     ${list.length ? `<div class="rules">${list.map(r => `<div class="rule ${r.on ? "" : "off"}" data-r="${r.id}">
         <div class="rule-h"><b>${esc(r.name || "Sin nombre")}</b><span class="spacer"></span>
@@ -883,7 +883,7 @@ function openCampaign(id, preset, init) {
 }
 
 // ======================= Formularios de captura =======================
-const FORM_BASE = [["name", "Nombre"], ["phone", "Celular / WhatsApp"], ["email", "Correo"], ["company", "Hotel / empresa"], ["city", "Ciudad"]];
+const FORM_BASE = [["name", "Nombre"], ["phone", "Celular / WhatsApp"], ["email", "Correo"], ["company", "Iglesia u organización"], ["city", "Ciudad"]];
 const formUrl = f => `${location.origin}/f.html?id=${f.id}`;
 const formEmbed = f => `<iframe src="${formUrl(f)}&embed=1" id="hc-${f.id}" style="width:100%;max-width:560px;border:0;height:640px" title="${(f.title || f.name || "Formulario").replace(/"/g, "")}"></iframe>\n<script>addEventListener("message",function(e){if(e.data&&e.data.houseChatForm==="${f.id}")document.getElementById("hc-${f.id}").style.height=e.data.height+"px"})<\/script>`;
 function viewFormularios(el) {
@@ -908,7 +908,7 @@ function openForm(id) {
   const base = id ? byId(S.forms, id) : null;
   const f = base ? JSON.parse(JSON.stringify(base)) : { name: "", title: "Cotiza tu dotación", intro: "Déjanos tus datos y un asesor te escribe por WhatsApp.", button: "Quiero que me contacten",
     thanks: "¡Gracias! Te escribimos muy pronto por WhatsApp.", color: "#0f7a4c", segment: "Hoteles", pipeline: "ventas", stage: "Nuevo", owner: "rotar", tags: ["Formulario"], on: true,
-    fields: [{ key: "name", label: "Nombre", required: true }, { key: "phone", label: "Celular / WhatsApp", required: true }, { key: "company", label: "Hotel / empresa" }, { key: "city", label: "Ciudad" },
+    fields: [{ key: "name", label: "Nombre", required: true }, { key: "phone", label: "Celular / WhatsApp", required: true }, { key: "company", label: "Iglesia u organización" }, { key: "city", label: "Ciudad" },
       { key: "q1", label: "¿Qué necesitas?", type: "textarea" }] };
   const m = $("#modal"), team = S.team.filter(u => u.active !== false).map(u => u.name);
   const draw = () => {
@@ -994,20 +994,16 @@ function viewIntegraciones(el) {
       { href: "#apps", id: "app-elevenlabs", name: "ElevenLabs", svg: APP_ICONS.elevenlabs, color: APP_COLORS.elevenlabs, desc: (S.voz || {}).on ? "Voz: " + (((S.voz.voices || []).find(x => x.id === S.voz.voiceId) || {}).name || "elegida") : "Voz natural para tu agente", state: (S.voz || {}).on ? "on" : "" }]],
     ["Captura y automatización", "Consigue clientes y ahorra trabajo repetitivo.", [
       { href: "#formularios", name: "Formularios", icon: "formularios", color: "#0ea5a4", desc: forms ? `${forms} ${forms === 1 ? "formulario activo" : "formularios activos"}` : "Para tu web, Instagram o un QR", state: forms ? "on" : "" },
-      { href: "#automatizaciones", name: "Automatizaciones", icon: "automatizaciones", color: "#f59e0b", desc: autos ? `${autos} ${autos === 1 ? "regla activa" : "reglas activas"}` : "Cuando pasa algo, House Chat actúa", state: autos ? "on" : "" },
+      { href: "#automatizaciones", name: "Automatizaciones", icon: "automatizaciones", color: "#f59e0b", desc: autos ? `${autos} ${autos === 1 ? "regla activa" : "reglas activas"}` : "Cuando pasa algo, el CRM actúa", state: autos ? "on" : "" },
       { href: "#campanas", name: "Campañas", icon: "campanas", color: "#ef4444", desc: (S.campaigns || []).length ? `${(S.campaigns || []).length} ${(S.campaigns || []).length === 1 ? "campaña" : "campañas"} · mensajes por segmento` : "Mensajes a un grupo de clientes", state: (S.campaigns || []).length ? "on" : "" }]],
-    ["Aplicaciones", "Tu tienda en línea, tu facturación y la voz de tu agente.", [
-      { href: "#apps", id: "app-shopify", name: "Shopify", svg: APP_ICONS.shopify, color: APP_COLORS.shopify, desc: (S.apps || {}).shopify && S.apps.shopify.on ? `${S.apps.shopify.shop} · ${S.apps.shopify.orders || 0} pedidos` : "Pedidos, clientes, carritos y productos", state: (S.apps || {}).shopify && S.apps.shopify.on ? "on" : "" },
-      { href: "#apps", id: "app-mastershop", name: "Mastershop", svg: APP_ICONS.mastershop, color: APP_COLORS.mastershop, desc: "Pedidos de dropshipping a través de Shopify", state: (S.apps || {}).mastershop && S.apps.mastershop.on ? ((S.apps.shopify || {}).on ? "on" : "warn") : "" },
-      { href: "#apps", id: "app-siigo", name: "Siigo", svg: APP_ICONS.siigo, color: APP_COLORS.siigo, desc: (S.apps || {}).siigo && S.apps.siigo.on ? "Facturación desde cada pedido" : "Facturación electrónica y clientes", state: (S.apps || {}).siigo && S.apps.siigo.on ? "on" : "" }]],
-    ["Conectores", "Une House Chat con otras herramientas.", [
-      { href: "#conectores", name: "Webhooks", icon: "integraciones", color: "#334155", desc: "Avisa a tu tienda, ERP o Google Sheets", state: "" },
-      { href: "#conectores", name: "API", icon: "integraciones", color: "#1f3a5f", desc: "Crea contactos y pedidos desde otros sistemas", state: "" },
+    ["Conectores", "Une el CRM con otras herramientas.", [
+      { href: "#conectores", name: "Webhooks", icon: "integraciones", color: "#334155", desc: "Avisa a otras herramientas o a Google Sheets", state: "" },
+      { href: "#conectores", name: "API", icon: "integraciones", color: "#1f3a5f", desc: "Crea contactos desde otros sistemas", state: "" },
       { href: "#conectores", name: "Zapier · Make · n8n", icon: "integraciones", color: "#ff4f00", desc: "Más de 5.000 apps mediante webhooks", state: "" }]],
   ];
   const total = groups.reduce((n, g) => n + g[2].length, 0), conn = groups.reduce((n, g) => n + g[2].filter(t => t.state === "on").length, 0);
   el.innerHTML = `<div class="page">
-    <div class="page-head"><div><h1>Integraciones</h1><span class="sub">Canales, inteligencia artificial, automatización, aplicaciones y conectores, en un solo lugar.</span></div>
+    <div class="page-head"><div><h1>Integraciones</h1><span class="sub">Canales, inteligencia artificial, automatización y conectores, en un solo lugar.</span></div>
       <span class="spacer"></span><div class="hub-sum"><b>${conn}</b> de ${total} activas</div></div>
     ${groups.map(([t, d, tiles]) => `<section class="hub-g"><div class="hub-gh"><h2>${t}</h2><span>${d}</span></div><div class="itiles">${tiles.filter(x => !(dcdMode() && /^app-(shopify|mastershop|siigo)$/.test(x.id || ""))).map(tile).join("")}</div></section>`).join("")}
     ${adm ? "" : '<p class="muted" style="font-size:12.5px">Solo la administradora puede cambiar las integraciones.</p>'}</div>`;
@@ -1073,7 +1069,7 @@ function viewApps(el) {
   const A = S.apps || {}, adm = isAdmin(), sh = A.shopify || {}, sg = A.siigo || {}, ms = A.mastershop || {};
   const hookUrl = `${location.origin}/api/shopify`;
   const head = (k, name, sub, on) => `<div class="chcard-h"><span class="itile-ic sm" style="--ic:${APP_COLORS[k]}">${APP_ICONS[k]}</span><div><b>${name}</b><small>${sub}</small></div><span class="pill ${on ? "green" : ""}">${on ? "Conectado" : "Sin conectar"}</span></div>`;
-  el.innerHTML = `<div class="page">${crumb("Aplicaciones")}<div class="page-head"><div><h1>Aplicaciones</h1><span class="sub">Tu tienda en línea, tu facturación y la voz de tu agente, unidas a House Chat.</span></div></div>
+  el.innerHTML = `<div class="page">${crumb("Aplicaciones")}<div class="page-head"><div><h1>Aplicaciones</h1><span class="sub">Tu tienda en línea, tu facturación y la voz de tu agente, unidas al CRM.</span></div></div>
     <div class="chgrid apps">
     <section class="chcard" id="app-shopify" ${dcdMode() ? 'style="display:none"' : ""}>${head("shopify", "Shopify", "Pedidos, clientes, carritos abandonados y productos", sh.on)}
       ${sh.on ? `<div class="app-k"><div><b>${sh.orders || 0}</b>pedidos recibidos</div><div><b>${sh.products || 0}</b>productos importados</div><div><b>${sh.lastAt ? ago(sh.lastAt) : "—"}</b>último pedido</div></div>
@@ -1088,7 +1084,7 @@ function viewApps(el) {
           <li>En Shopify ve a <b>Configuración › Notificaciones › Webhooks</b> y pulsa <b>Crear webhook</b> una vez por evento: <i>Creación de pedido</i>, <i>Pago de pedido</i>, <i>Actualización de pedido</i>, <i>Creación de cliente</i> y <i>Creación de pago (checkout)</i>. Opcional, para que el stock se actualice al instante (si no, se actualiza solo cada hora): <i>Creación de producto</i>, <i>Actualización de producto</i> y <i>Eliminación de producto</i>. Formato <b>JSON</b> y esta URL:<div class="codebox"><code class="sel">${esc(hookUrl)}</code><button class="btn sm" type="button" data-copy="${esc(hookUrl)}">Copiar</button></div></li>
           <li>Debajo de la lista, Shopify muestra "Tus webhooks se firmarán con…": copia esa clave y pégala aquí.</li>
           <li>Productos: cuando la tienda esté conectada, toca <b>Importar productos</b>. Se leen del catálogo público de tu tienda; cada medida o talla con precio distinto queda como un producto.</li>
-          <li><b>Descuentos y códigos</b> (acceso de Admin): entra a <b>dev.shopify.com</b> con la cuenta dueña de la tienda › <b>Crear app</b> (ponle "House Chat") › en la versión de la app, en los permisos de la <b>Admin API</b>, agrega <code>read_discounts</code>, <code>read_products</code>, <code>read_inventory</code> (stock exacto) y <code>read_orders</code> (carritos abandonados) › <b>Publicar</b> la versión › <b>Instalar</b> la app en tu tienda › en <b>Configuración</b> de la app copia el <b>Client ID</b> y el <b>Client secret</b> y pégalos aquí. House Chat renueva el acceso solo.</li></ol>
+          <li><b>Descuentos y códigos</b> (acceso de Admin): entra a <b>dev.shopify.com</b> con la cuenta dueña de la tienda › <b>Crear app</b> (ponle "El CRM") › en la versión de la app, en los permisos de la <b>Admin API</b>, agrega <code>read_discounts</code>, <code>read_products</code>, <code>read_inventory</code> (stock exacto) y <code>read_orders</code> (carritos abandonados) › <b>Publicar</b> la versión › <b>Instalar</b> la app en tu tienda › en <b>Configuración</b> de la app copia el <b>Client ID</b> y el <b>Client secret</b> y pégalos aquí. El CRM renueva el acceso solo.</li></ol>
         <form id="shf" class="chform"><div class="grid2"><div><label class="lb" for="shs">Dominio de la tienda</label><input class="in" id="shs" placeholder="casadorada.myshopify.com" value="${esc(sh.shop || "")}" required></div>
           <div><label class="lb" for="shk">Clave de firma de webhooks</label><input class="in" id="shk" placeholder="${sh.on ? "Guardada · escribe para cambiarla" : "Pega la clave"}" autocomplete="off"></div>
           <div><label class="lb" for="shci">Client ID (para descuentos)</label><input class="in" id="shci" placeholder="${sh.hasToken ? "Guardado · escribe para cambiarlo" : "Opcional"}" autocomplete="off"></div>
@@ -1120,9 +1116,9 @@ function viewApps(el) {
           <div class="chrow"><button class="btn primary">${sg.on ? "Guardar y probar" : "Conectar Siigo"}</button>${sg.on ? '<span class="spacer"></span><button class="btn danger" type="button" data-appoff="siigo">Desconectar</button>' : ""}</div></form></details>` : ""}
     </section>
     <section class="chcard" id="app-mastershop" ${dcdMode() ? 'style="display:none"' : ""}>${head("mastershop", "Mastershop", "Dropshipping y logística", ms.on && sh.on)}
-      <p>Mastershop no publica una API abierta: sincroniza sus pedidos con tu tienda <b>Shopify</b>, y por ahí llegan a House Chat.</p>
+      <p>Mastershop no publica una API abierta: sincroniza sus pedidos con tu tienda <b>Shopify</b>, y por ahí llegan al CRM.</p>
       <ul class="app-what"><li>Conecta <b>Shopify</b> arriba y activa aquí Mastershop.</li><li>Los pedidos que Mastershop crea o actualiza en Shopify llegan a <b>Pedidos</b> con su cliente, y aparecen marcados como de Shopify.</li>
-        <li>¿Vendes con Mastershop sin Shopify? Pide a Mastershop un webhook de pedidos y conéctalo a la <a href="#conectores">API de House Chat</a> (por ejemplo, con Zapier o Make).</li></ul>
+        <li>¿Vendes con Mastershop sin Shopify? Pide a Mastershop un webhook de pedidos y conéctalo a la <a href="#conectores">API del CRM</a> (por ejemplo, con Zapier o Make).</li></ul>
       ${adm ? `<label class="switch sm"><input type="checkbox" id="msOn" ${ms.on ? "checked" : ""}> <span>Uso Mastershop con mi tienda Shopify</span></label>${ms.on && !sh.on ? '<p class="errc" style="font-size:12.5px;margin:6px 0 0">Falta conectar Shopify para recibir los pedidos.</p>' : ""}` : ""}
     </section>
     <section class="chcard" id="app-elevenlabs">${head("elevenlabs", "ElevenLabs", "Voz de la tienda: una voz natural para tu agente", !!(S.voz || {}).on)}${vozBlock(true)}</section></div></div>`;
@@ -1157,10 +1153,10 @@ function viewConectores(el) {
   }
   const ev = (I && I.events) || {};
   const ok = st => /^2\d\d$/.test(String(st));
-  el.innerHTML = `<div class="page">${crumb("Webhooks y API")}<div class="page-head"><div><h1>Webhooks y API</h1><span class="sub">Conecta House Chat con tu tienda, tu ERP, Zapier, Make o n8n.</span></div></div>
+  el.innerHTML = `<div class="page">${crumb("Webhooks y API")}<div class="page-head"><div><h1>Webhooks y API</h1><span class="sub">Conecta el CRM con tu tienda, tu ERP, Zapier, Make o n8n.</span></div></div>
     ${!I ? '<div class="empty">Cargando…</div>' : I.error ? `<div class="card" style="padding:14px 16px"><b>No se pudo cargar.</b><p class="muted" style="margin:6px 0 0">${esc(I.error)}. Si aún no publicas las funciones nuevas, en Cloud Shell: <code>firebase deploy --only functions</code></p></div>` : `
     <div class="chgrid">
-      <section class="chcard"><div class="chcard-h">${icon("integraciones")}<div><b>Webhooks: avisar a otros sistemas</b><small>House Chat envía un POST con JSON cuando pasa algo</small></div></div>
+      <section class="chcard"><div class="chcard-h">${icon("integraciones")}<div><b>Webhooks: avisar a otros sistemas</b><small>El CRM envía un POST con JSON cuando pasa algo</small></div></div>
         ${(I.webhooks || []).map(h => `<div class="hook"><div class="hook-u mono">${esc(h.url)}</div><div class="hook-e">${h.events.map(e => `<span class="tag k-gray">${esc(ev[e] || e)}</span>`).join("")}</div>
           <div class="hook-s muted">${h.lastAt ? `Último envío ${whenLabel(h.lastAt)}: <span class="${ok(h.lastStatus) ? "okc" : "errc"}">${esc(h.lastStatus)}</span>` : "Sin envíos todavía"} · firma: <code class="sel" title="Clave para verificar X-HouseChat-Signature">${esc(h.secret)}</code></div>
           <div class="chrow"><button class="btn sm" data-test="${h.id}">Enviar prueba</button><button class="btn sm danger" data-delh="${h.id}">Eliminar</button></div></div>`).join("") || '<p class="muted">Aún no hay webhooks.</p>'}
@@ -1192,7 +1188,7 @@ curl -X POST ${esc(base)}/orders -H "Authorization: Bearer TU_CLAVE" \
 # Ver el catálogo
 curl ${esc(base)}/products -H "Authorization: Bearer TU_CLAVE"</code></pre></details></section>
     </div>
-    <p class="muted" style="font-size:12.5px;margin-top:14px">Con Zapier, Make o n8n puedes unir House Chat con Shopify, WooCommerce, Google Sheets, Siigo, Alegra, Gmail y cientos de apps más: usa los webhooks para que House Chat les avise, y la API para que ellos le escriban a House Chat.</p>`}
+    <p class="muted" style="font-size:12.5px;margin-top:14px">Con Zapier, Make o n8n puedes unir el CRM con Shopify, WooCommerce, Google Sheets, Siigo, Alegra, Gmail y cientos de apps más: usa los webhooks para que el CRM les avise, y la API para que ellos le escriban al CRM.</p>`}
   </div>`;
   const refresh = r => { S.integ = { ...S.integ, ...r }; renderShell(); };
   if ($("#hookf")) $("#hookf").onsubmit = async e => {
@@ -1346,7 +1342,7 @@ function viewCanales(el) {
     try { const r = await fb.call("waStatus", {}); toast(r.meta === "ok" ? "Conexión con Meta confirmada" : "Meta reportó un problema: revisa los detalles"); }
     catch (er) { toast("No se pudo comprobar: " + errMsg(er)); } finally { b.disabled = false; b.textContent = "Comprobar acceso a Meta"; } };
   $$("[data-qr]", el).forEach(b => b.onclick = async () => {
-    if (b.dataset.qr === "desvincular" && !await ask("¿Desvincular WhatsApp? Los mensajes dejarán de entrar a House Chat hasta que vuelvas a escanear el código.", "Desvincular")) return;
+    if (b.dataset.qr === "desvincular" && !await ask("¿Desvincular WhatsApp? Los mensajes dejarán de entrar al CRM hasta que vuelvas a escanear el código.", "Desvincular")) return;
     b.disabled = true;
     try { await fb.set("waqr/cmd", { action: b.dataset.qr, at: Date.now(), by: S.me.name || "" }); toast(b.dataset.qr === "vincular" ? "Generando el código QR…" : "Listo"); }
     catch (er) { b.disabled = false; toast("No se pudo: " + errMsg(er)); }
@@ -1466,9 +1462,9 @@ Vale y Juli`;
 const dcdName = () => ((S.ai || {}).dcd || {}).name || "Vale y Juli · asistente";
 function viewAsesora(el) {
   const a = S.ai || {}, adm = isAdmin(), dis = adm ? "" : "disabled";
-  const TABS = [["agente", "Agente"], ["pagos", "Medios de pago"], ["politicas", "Políticas de la tienda"], ["sedes", "Sedes"], ["empresa", "Datos de la empresa"], ["comprobantes", "Comprobantes de pago"], ["voz", "Voz de la tienda"]];
-  const SECS = [["agente", "Tu agente"], ["dcd", "Días con Dios"], ["atencion", "Atención y seguimiento"], ["entrega", "Entrega"], ["descuentos", "Descuentos y margen"], ["permisos", "Permisos de contacto"], ["prueba", "Números de prueba"]];
-  const tab = S.cfgTab || "agente", sec = S.cfgSec || "agente";
+  const TABS = [["agente", "Agente"], ["voz", "Voz del agente"]];
+  const SECS = [["agente", "Tu agente"], ["dcd", "Días con Dios"], ["atencion", "Atención y seguimiento"], ["permisos", "Permisos de contacto"], ["prueba", "Números de prueba"]];
+  const tab = TABS.some(([k]) => k === S.cfgTab) ? S.cfgTab : "agente", sec = SECS.some(([k]) => k === S.cfgSec) ? S.cfgSec : "agente";
   const save = (patch, msg = "Guardado") => fb.set("settings/asesora", { ...patch, empresa: EMPRESA, ...stamp() }).then(() => toast(msg)).catch(er => toast("No se pudo guardar: " + errMsg(er)));
   const card = (t, sub, body, btn = true) => `<form class="card cfg-card" id="cfgf"><h2>${t}</h2><p class="muted cfg-sub">${sub}</p>${body}${adm && btn ? '<div class="chrow" style="margin-top:16px"><button class="btn primary">Guardar</button></div>' : ""}${adm ? "" : '<p class="muted">Solo la administradora puede cambiar esta configuración.</p>'}</form>`;
   const field = (id, label, help, input, top) => `<div class="cfg-f"><label class="lb" for="${id}">${label}</label>${help && top ? `<small class="muted">${help}</small>` : ""}${input}${help && !top ? `<small class="muted">${help}</small>` : ""}</div>`;
@@ -1481,25 +1477,18 @@ function viewAsesora(el) {
         `<label class="switch" style="margin-bottom:14px"><input type="checkbox" id="aen" ${a.enabled ? "checked" : ""} ${dis}> <span>Responder automáticamente los mensajes de todos los canales, las 24 horas</span></label>
         ${field("anm", "Nombre del agente", "Cómo se presenta en WhatsApp.", `<input class="in" id="anm" value="${esc(a.name || "Sofía")}" ${dis}>`)}
         ${field("aton", "Tono", "", `<input class="in" id="aton" value="${esc(a.tone || "cercano, amigable")}" placeholder="cercano, amigable" ${dis}>`)}
-        ${(() => { const t = a.mode === "dcd" ? "dcd" : S.ainTab || "cd";
+        ${(() => { const t = "dcd";
           return field("ain", "Instrucciones para atender", "Lo que el agente tiene que saber para atender como lo harías tú. Lo lee completo en cada conversación. Escribe un tema por párrafo, con una línea en blanco entre uno y otro.",
-          `<div class="seg" style="margin:6px 0 8px;justify-self:start;width:fit-content;${a.mode === "dcd" ? "display:none" : ""}"><button type="button" data-ain="cd" class="${t === "cd" ? "on" : ""}">Casa Dorada</button><button type="button" data-ain="dcd" class="${t === "dcd" ? "on" : ""}">Días con Dios</button></div>
-          <textarea class="in cfg-big" id="ain" rows="14" ${dis} style="${t === "cd" ? "" : "display:none"}" placeholder="Cómo se vende en Casa Dorada: primero entiendo qué necesita la persona…">${esc(a.instructions || "")}</textarea>
+          `<textarea class="in cfg-big" id="ain" rows="14" ${dis} style="display:none">${esc(a.instructions || "")}</textarea>
           <textarea class="in cfg-big" id="ain2" rows="14" ${dis} style="${t === "dcd" ? "" : "display:none"}">${esc((a.dcd || {}).instructions || DCD_DEFAULT)}</textarea>
-          <small class="muted" id="ainNote">${t === "dcd" ? "Se usan con los chats de Días con Dios (y con todos cuando el modo Días con Dios está activo). El nombre, el logo y los colores están en la sección Días con Dios." : "Se usan con los chats de Casa Dorada."}</small>`, true); })()}
+          <small class="muted" id="ainNote">El nombre, el logo y los colores están en la sección Días con Dios.</small>`, true); })()}
         ${field("amd", "Modelo de IA", "", `<select class="in" id="amd" ${dis}>${[["haiku", "Haiku 5.5 · rápido y económico (recomendado)"], ["sonnet", "Sonnet 5.5 · más inteligente"], ["opus", "Opus 5.5 · el más inteligente"]].map(([k, l]) => `<option value="${k}" ${(a.model || "haiku") === k ? "selected" : ""}>${l}</option>`).join("")}</select>`)}`);
       onSave = () => save({ enabled: $("#aen").checked, name: $("#anm").value.trim() || "Sofía", tone: $("#aton").value.trim(), instructions: $("#ain").value.trim(), model: $("#amd").value,
         dcd: { instructions: $("#ain2").value.trim() } });
-      setTimeout(() => $$("[data-ain]", el).forEach(b => b.onclick = () => { const t = b.dataset.ain; S.ainTab = t;
-        $$("[data-ain]", el).forEach(x => x.classList.toggle("on", x === b)); $("#ain").style.display = t === "cd" ? "" : "none"; $("#ain2").style.display = t === "dcd" ? "" : "none";
-        $("#ainNote").textContent = t === "dcd" ? "Se usan con los chats de Días con Dios (y con todos cuando el modo Días con Dios está activo). El nombre, el logo y los colores están en la sección Días con Dios." : "Se usan con los chats de Casa Dorada."; }));
     } else if (sec === "dcd") {
-      const d = a.dcd || {}, mode = a.mode === "dcd" ? "dcd" : "cd";
-      panel = card("Días con Dios", "Dos formas de hablar del agente: la de Casa Dorada (ventas) y la de Días con Dios (la comunidad de lectura bíblica).",
-        `<label class="lb">Modo del CRM</label>
-        <label class="switch" style="margin:6px 0"><input type="radio" name="amode" value="cd" ${mode === "cd" ? "checked" : ""} ${dis}> <span><b>Casa Dorada</b>: ${esc(a.name || "Sofía")} vende con el catálogo. A los contactos con la etiqueta o el embudo <b>Días con Dios</b> les habla en modo Días con Dios.</span></label>
-        <label class="switch" style="margin:6px 0 14px"><input type="radio" name="amode" value="dcd" ${mode === "dcd" ? "checked" : ""} ${dis}> <span><b>Días con Dios</b>: el agente le habla a todos en modo Días con Dios y se ocultan Shopify, productos, promociones, cotizaciones, pedidos y todo lo de ventas. Nada se borra: al volver a Casa Dorada todo reaparece.</span></label>
-        ${field("dnm", "Nombre del agente en Días con Dios", "Cómo se presenta en WhatsApp.", `<input class="in" id="dnm" value="${esc(d.name || "Vale y Juli · asistente")}" ${dis}>`)}
+      const d = a.dcd || {};
+      panel = card("Días con Dios", "Cómo habla el agente con la comunidad de lectura bíblica.",
+        `        ${field("dnm", "Nombre del agente en Días con Dios", "Cómo se presenta en WhatsApp.", `<input class="in" id="dnm" value="${esc(d.name || "Vale y Juli · asistente")}" ${dis}>`)}
         ${field("din", "Instrucciones de Días con Dios", "Qué es la comunidad, el enlace del plan y cómo acompañar. No vende ni habla de productos. Pasa a una persona los temas personales delicados.",
           `<textarea class="in cfg-big" id="din" rows="16" ${dis}>${esc(d.instructions || DCD_DEFAULT)}</textarea>`, true)}
         <h3 style="margin:22px 0 4px">Imagen y colores</h3><p class="muted" style="margin:0 0 10px">En modo Días con Dios el CRM muestra este logo y este color, y el chat de tu página web cambia su nombre, saludo y color.</p>
@@ -1522,7 +1511,7 @@ function viewAsesora(el) {
             `<select class="in" id="apTp" ${dis}><option value="">Sin plantilla: solo a quienes tienen la ventana abierta</option>${waTpls.map(t => `<option value="${t.id}" ${ap.template && ap.template.name === t.waName ? "selected" : ""}>${esc(t.name)} (${esc(t.waName)})${t.waStatus && t.waStatus !== "APPROVED" ? " · " + esc(t.waStatus) : ""}</option>`).join("")}</select>`)}`; })()}
         <p class="muted" style="margin:6px 0 0">En modo Días con Dios, Conversaciones muestra solo los chats de la comunidad (etiqueta o embudo Días con Dios). Los chats nuevos que lleguen en ese modo quedan en la comunidad.</p>`);
       let logo = d.logo || "";
-      onSave = async () => { const toDcd = ($("[name=amode]:checked", el) || {}).value === "dcd";
+      onSave = async () => { const toDcd = true;
         const pendN = S.contacts.filter(c => (c.tags || []).includes("Plan pendiente") && !c.optOut).length;
         if ($("#apOn").checked && !(d.autoPlan || {}).on && !await ask(`Se enviará el plan, con su nombre, a ${pendN} contactos con la etiqueta «Plan pendiente», de a poco y solo de 8 a. m. a 8 p. m. (unas ${Math.max(1, Math.round(pendN * 67 / 3600))} horas). También a los que reciban esa etiqueta después. ¿Encender el envío automático?`, "Encender")) return;
         return save({ mode: toDcd ? "dcd" : "cd", ...(toDcd && (a.mode !== "dcd" || !a.modeAt) ? { modeAt: Date.now() } : {}),
@@ -1706,8 +1695,9 @@ function tasksFor(c) {
   if (c.nextDate && c.nextDate <= t && !done[safeKey("seguimiento:" + c.nextDate)])
     out.push({ key: safeKey("seguimiento:" + c.nextDate), kind: "seguimiento", rank: 4, title: c.nextAction || "Seguimiento programado",
       sub: c.nextDate < t ? `seguimiento vencido desde ${fmtDate(c.nextDate)}` : "seguimiento para hoy", hint: c.obs ? `Nota: ${c.obs}` : "Tenías programado contactarlo hoy." });
-  return out.sort((a, b) => a.rank - b.rank);
+  return out.filter(x => !SALES_TASKS.has(x.kind)).sort((a, b) => a.rank - b.rank);
 }
+const SALES_TASKS = new Set(["pedido", "cotizacion", "cerrar", "reponer"]);
 function allTasks() {
   const list = [];
   for (const c of S.contacts) { const ts = tasksFor(c); if (ts.length) list.push({ c, task: ts[0], more: ts.length - 1, win: winInfo(c) }); }
@@ -1756,9 +1746,7 @@ function viewHoy(el) {
         <div class="stat"><span>Conversaciones hoy</span><b>${convToday}</b></div>
         <div class="stat"><span>Respondidas por ti</span><b>${mine}</b></div>
         <div class="stat"><span>Por tu equipo</span><b>${team}</b></div>
-        <div class="stat money"><span>Vendido hoy</span><b>${money(closed)}</b><small>${ordersToday.length} ${ordersToday.length === 1 ? "venta" : "ventas"}</small></div>
       </div></header>
-    ${hotStrip()}
     <div class="today ${S.sel && innerWidth <= 860 && S.hoyOpen ? "has-sel" : ""}">
       <div class="today-list">
         <div class="hl-head"><b>Pendientes</b><span class="hl-count">${items.length}</span><span class="spacer"></span>
@@ -1807,8 +1795,6 @@ function renderHoyDetail(el, it) {
     ${aiInsight(c, true)}
     <div class="hd-fields">
       <div class="field"><span class="fl">Qué busca</span><div class="fv inline-edit ${c.looking ? "" : "empty-v"}" id="looking" title="Clic para editar">${esc(c.looking || "Sin registrar · clic para escribir")}</div></div>
-      <div class="field"><span class="fl">Producto elegido</span><div class="fv">${c.chosenProduct ? `${esc(c.chosenProduct.name)} <b class="mono">${money(c.chosenProduct.price)}</b>` : '<span class="empty-v">Ninguno todavía</span>'}
-        <button class="link" id="chooseProd">${c.chosenProduct ? "Cambiar" : "Elegir"}</button></div></div>
     </div>
     <section class="next">
       <div class="next-head"><span class="fl">Siguiente paso</span><span class="win ${win.open ? "open" : "closed"}">${win.open ? '<span class="dot live"></span>' : icon("lock")}${esc(winTxt)}</span></div>
@@ -1838,7 +1824,7 @@ function renderHoyDetail(el, it) {
   if ($("#toOrder")) $("#toOrder").onclick = () => quoteToOrder(task.q);
   if ($("#aiBack")) $("#aiBack").onclick = () => setAi(c, true);
   if ($("#openQuote")) $("#openQuote").onclick = () => openQuote(task.q.id);
-  $("#chooseProd").onclick = () => chooseProduct(c);
+  if ($("#chooseProd")) $("#chooseProd").onclick = () => chooseProduct(c);
   $("#looking").onclick = () => editLooking(c);
   $("#doneTask").onclick = async () => { await fb.update("contacts/" + c.id, { ["done." + task.key]: Date.now(), ...stamp() }); toast("Listo"); };
   $("#snooze").onclick = () => snooze(c);
@@ -1919,7 +1905,7 @@ function chatHtml(list) {
 }
 const avColor = s => { let h = 0; for (const ch of String(s || "")) h = (h * 31 + ch.charCodeAt(0)) % 360; return `--av:hsl(${h} 45% 52%)`; };
 async function editLooking(c) {
-  const v = await promptText("Qué busca " + contactName(c), c.looking || "", "Ej: sábana para cama de 1.40");
+  const v = await promptText("Qué busca " + contactName(c), c.looking || "", "Ej: acompañamiento en la lectura");
   if (v === null) return;
   await fb.update("contacts/" + c.id, { looking: v, ...stamp() });
 }
@@ -1984,7 +1970,7 @@ function prodCaption(p) {
   const pts = String(p.desc || "").split(/[.;\n•·▫️]+/).map(x => x.trim()).flatMap(x => (x.length > 90 ? x.split(/,\s*/) : [x]))
     .map(x => x.trim().replace(/^[-–*]\s*/, "").replace(/^(y|e|junto a)\s+/i, "")).filter(x => x.length > 2 && x.length <= 90).slice(0, 2).map(x => "• " + x[0].toUpperCase() + x.slice(1));
   const [base, ...rest] = String(p.name || "").split(" · ");
-  const title = base.replace(/\s*[|–-]\s*casa dorada\s*$/i, "").replace(/\s*\|\s*$/, "").replace(/\s{2,}/g, " ").trim();
+  const title = base.replace(/\s*[|–-]\s*(casa dorada|d[ií]as con dios)\s*$/i, "").replace(/\s*\|\s*$/, "").replace(/\s{2,}/g, " ").trim();
   const variant = rest.join(" · ").split(/\s*\/\s*/).map(x => x.trim()).filter(Boolean).join(" · ");
   const L = [`*${title}*`];
   if (variant || p.category) L.push(`_${variant || p.category}_`);
@@ -2075,7 +2061,6 @@ function viewConv(el) {
         <div style="flex:1;min-width:0"><b class="ct-name">${esc(contactName(c))}</b><div class="ct-sub tabnum">${chIcon(chOf(c), "inl")} ${CHN[chOf(c)].label}${chOf(c) === "whatsapp" && c.waLine && lines.find(l => l.id === c.waLine) ? " · " + esc(lines.find(l => l.id === c.waLine).name) : ""}${c.phone ? " · " : ""}${esc(c.phone || "")}${c.company ? " · " + esc(c.company) : ""}</div></div>
         ${w.nolimit ? "" : `<span class="pill ${w.open ? "green" : "red"}">${w.open ? "Ventana abierta · cierra " + whenLabel(w.closesAt) : "Ventana cerrada"}</span>`}</div>
       ${aiBar(c)}
-      <details class="aic-mob" ${S.aicOpen ? "open" : ""}><summary>${icon("asesora")}<b>Análisis con IA</b>${c.ai ? `<span class="aiprob ${probCls(c.ai.probabilidad)}">${c.ai.probabilidad}%</span><span class="aic-mob-next">${esc(c.ai.siguiente || "")}</span>` : `<span class="muted">${S.cpBusy === "an:" + c.id ? "analizando…" : "pendiente"}</span>`}</summary>${aiInsight(c)}</details>
       ${(() => { const cut = dcdMode() && !(S.showOld || {})[c.id] ? dcdSince(c) : 0, shown = cut ? S.msgs.filter(m => (m.ts || 0) >= cut) : S.msgs, hid = S.msgs.length - shown.length;
         return `<div class="msgs" id="msgs">${hid ? `<button class="older" id="showOld">Ver ${hid} ${hid === 1 ? "mensaje anterior" : "mensajes anteriores"}</button>` : S.msgsMore && !cut ? '<button class="older" id="older">Cargar mensajes anteriores</button>' : ""}${chatHtml(shown) || '<div class="daychip">Sin mensajes de Días con Dios todavía</div>'}</div>`; })()}
       <div class="composer">
@@ -2360,11 +2345,11 @@ function viewContactos(el) {
       <select class="in" id="f2"><option value="">Etapa</option>${allStages().map(s => `<option ${f.stage === s ? "selected" : ""}>${s}</option>`).join("")}</select>
       <select class="in" id="f3"><option value="">Tipo</option>${["Prospecto", "Cliente"].map(s => `<option ${f.type === s ? "selected" : ""}>${s}</option>`).join("")}</select>
       <select class="in" id="f4"><option value="">Responsable</option>${[...new Set(S.contacts.map(c => c.owner).filter(Boolean))].map(o => `<option ${f.owner === o ? "selected" : ""}>${esc(o)}</option>`).join("")}</select></div>
-    ${S.contacts.length ? `<div class="table-wrap"><table class="t"><thead><tr><th>Nombre</th><th>Hotel / empresa</th><th>Segmento</th><th>Etapa</th><th>Temperatura</th><th>WhatsApp</th><th>Responsable</th><th>Próx. seguimiento</th></tr></thead>
+    ${S.contacts.length ? `<div class="table-wrap"><table class="t"><thead><tr><th>Nombre</th><th>Iglesia u organización</th><th>Segmento</th><th>Etapa</th><th>Temperatura</th><th>WhatsApp</th><th>Responsable</th><th>Próx. seguimiento</th></tr></thead>
       <tbody>${shown.map(c => `<tr data-id="${c.id}"><td><b>${esc(c.name || "—")}</b></td><td>${esc(c.company || "")}</td><td>${esc(c.segment || "")}</td><td>${esc(c.stage || "")}</td><td>${esc(c.temperature || "")}</td>
         <td class="tabnum">${esc(c.phone || "")}</td><td>${esc(c.owner || "")}</td><td class="tabnum" style="${c.nextDate && c.nextDate < todayIso() ? "color:var(--red);font-weight:600" : ""}">${fmtDate(c.nextDate)}</td></tr>`).join("")}</tbody></table></div>
       ${list.length > shown.length ? `<div style="text-align:center;margin:12px"><button class="btn" id="conMore">Ver ${Math.min(500, list.length - shown.length)} más</button> <span class="muted">· mostrando ${shown.length} de ${list.length}</span></div>` : ""}`
-      : `<div class="empty"><p><b>Todavía no hay contactos.</b></p><p>Impórtalos desde tu Excel CasaDorada_CRM o créalos uno por uno.</p><button class="btn primary" onclick="location.hash='importar'">Importar Excel</button></div>`}</div>`;
+      : `<div class="empty"><p><b>Todavía no hay contactos.</b></p><p>Impórtalos desde un Excel o créalos uno por uno.</p><button class="btn primary" onclick="location.hash='importar'">Importar Excel</button></div>`}</div>`;
   $("#cq").oninput = e => { S.search = e.target.value; S.conShow = 300; renderShell(); };
   if ($("#conMore")) $("#conMore").onclick = () => { S.conShow = (S.conShow || 300) + 500; renderShell(); };
   if ($("#clrForm")) $("#clrForm").onclick = () => { S.conF = { ...f, form: "" }; renderShell(); };
@@ -2375,7 +2360,7 @@ function viewContactos(el) {
 
 const C_FIELDS = [
   ["Contacto", [["name", "Nombre"], ["phone", "WhatsApp", "tel"], ["email", "Correo", "email"], ["cargo", "Cargo"]]],
-  ["Empresa", [["company", "Hotel / empresa"], ["city", "Ciudad"], ["segment", "Segmento", SEGMENTS], ["type", "Tipo", ["Prospecto", "Cliente"]],
+  ["Empresa", [["company", "Iglesia u organización"], ["city", "Ciudad"], ["segment", "Segmento", SEGMENTS], ["type", "Tipo", ["Prospecto", "Cliente"]],
     ["docType", "Tipo de documento", ["CC", "NIT", "CE"]], ["docId", "Cédula / NIT"], ["address", "Dirección", "wide"]]],
   ["Venta", [["pipeline", "Embudo", "pipes"], ["stage", "Etapa", "stages"], ["temperature", "Temperatura", TEMPS], ["potential", "Potencial", ["Alto", "Medio", "Bajo"]], ["level", "Nivel", ["3", "2", "1", "0", "-1"]],
     ["owner", "Responsable", "team"], ["reorderDays", "Recompra cada (días)", "num"], ["tags", "Etiquetas (separadas por coma)", "tags"], ["looking", "Qué busca", "wide"]]],
@@ -2777,7 +2762,7 @@ function viewCaptacion(el) {
       <li>En tu app de Meta, el token de la página debe tener los permisos <code>pages_manage_engagement</code>, <code>pages_read_user_content</code>, <code>pages_manage_metadata</code> e <code>instagram_manage_comments</code>.</li>
       <li>En el webhook de la app suscribe el campo <b>feed</b> (Página) y el campo <b>comments</b> (Instagram), con la misma URL de los mensajes.</li>
       <li>Vuelve a conectar la página en <a href="#canales">Canales</a> con el token nuevo.</li>
-      <li>Meta permite un solo mensaje privado por comentario y durante los 7 días siguientes. House Chat le escribe una sola vez a cada persona por publicación.</li></ol></details>
+      <li>Meta permite un solo mensaje privado por comentario y durante los 7 días siguientes. El CRM le escribe una sola vez a cada persona por publicación.</li></ol></details>
     <h3 style="margin:18px 0 8px">Últimos comentarios</h3>
     ${log.length ? `<div class="table-wrap"><table class="t com-t"><thead><tr><th>Cuándo</th><th>Persona</th><th>Comentario</th><th>Publicación</th><th>Resultado</th></tr></thead><tbody>
       ${log.slice(0, 60).map(l => { const [cl, tx] = COM_ST[l.status] || ["", l.status || ""]; const c = S.contacts.find(x => x.comment && x.id === (l.channel === "instagram" ? "ig_" : "fb_") + l.fromId);
@@ -3125,7 +3110,7 @@ const OBJ = { OUTCOME_SALES: "ventas", OUTCOME_ENGAGEMENT: "interacción", OUTCO
 function pautaBlock(rk, rows) {
   const cfg = S.ads || {};
   if (!cfg.on) return `<section class="card" style="padding:16px 18px;margin-bottom:16px"><b>Conecta tu cuenta publicitaria para ver si la pauta da plata</b>
-    <p class="muted" style="margin:4px 0 10px">Con lo que gastas en cada anuncio de Facebook e Instagram, House Chat te dice cuánto vuelve en ventas por cada peso y qué anuncios pausar o subir.</p>
+    <p class="muted" style="margin:4px 0 10px">Con lo que gastas en cada anuncio de Facebook e Instagram, el CRM te dice cuánto vuelve en ventas por cada peso y qué anuncios pausar o subir.</p>
     <form id="adsF" class="grid2"><div><label class="lb" for="adsAcc">Número de la cuenta publicitaria</label><input class="in" id="adsAcc" placeholder="act_1234567890 o 1234567890" autocomplete="off"></div>
       <div><label class="lb" for="adsTok">Token de acceso (permiso ads_read)</label><input class="in" id="adsTok" placeholder="EAAG…" autocomplete="off"></div>
       <div class="full chrow"><button class="btn primary">Conectar</button></div></form>
@@ -3346,7 +3331,7 @@ function viewLineaBase(el) {
         <div class="base-v"><label class="lb">Antes</label><input class="in tabnum" data-bv="${k}" type="number" step="any" min="0" value="${have ? v[k] : ""}" ${frozen ? "disabled" : ""}></div>
         <div class="base-v"><label class="lb">Ahora (30 días)</label><b class="tabnum">${cur == null ? "—" : f(cur)}</b>${better === null ? "" : `<small class="${better ? "ok" : "err"}">${better ? "▲ mejor" : "▼ peor"}</small>`}</div></div>`; }).join("")}</div>
     <div class="chrow" style="margin-top:14px">${frozen ? '<button class="btn" id="lbUn">Descongelar para corregir</button>' : '<button class="btn" id="lbSave">Guardar borrador</button><button class="btn primary" id="lbFreeze">Congelar línea base</button>'}</div>
-    <p class="muted" style="font-size:12.5px;margin-top:10px">"Ahora" sale de House Chat: clientes que escribieron, pedidos de esos clientes, ticket promedio, mediana del tiempo hasta la primera respuesta y conversión.</p></div>`;
+    <p class="muted" style="font-size:12.5px;margin-top:10px">"Ahora" sale del CRM: clientes que escribieron, pedidos de esos clientes, ticket promedio, mediana del tiempo hasta la primera respuesta y conversión.</p></div>`;
   const read = () => { const vals = {}; $$("[data-bv]", el).forEach(i => { if (i.value !== "") vals[i.dataset.bv] = Number(i.value); }); return { values: vals, period: $("#lbp").value.trim() }; };
   if ($("#lbSave")) $("#lbSave").onclick = () => fb.set("settings/lineaBase", { ...read(), ...stamp() }).then(() => toast("Borrador guardado"));
   if ($("#lbFreeze")) $("#lbFreeze").onclick = async () => { const r = read(); if (Object.keys(r.values).length < 3) return toast("Escribe al menos 3 números antes de congelar.");
@@ -3470,30 +3455,31 @@ function exportWorkbook() {
   const add = (name, rows) => { const ws = XLSX.utils.json_to_sheet(rows.length ? rows : [{ "(vacío)": "" }], { cellDates: true });
     const keys = Object.keys(rows[0] || {}); ws["!cols"] = keys.map(k => ({ wch: Math.min(45, Math.max(10, k.length + 2, ...rows.slice(0, 200).map(r => String(r[k] ?? "").length))) }));
     XLSX.utils.book_append_sheet(wb, ws, name); };
-  const extraKeys = [...new Set(S.contacts.flatMap(c => Object.keys(c.extra || {})))];
-  add("Contactos", S.contacts.map(c => {
-    const r = { Nombre: c.name || "", "Hotel / empresa": c.company || "", WhatsApp: c.phone || "", Correo: c.email || "", Cargo: c.cargo || "", Ciudad: c.city || "",
+  const all = S.allContacts.length ? S.allContacts : S.contacts, raw = k => S.raw[k] || S[k] || [];
+  const extraKeys = [...new Set(all.flatMap(c => Object.keys(c.extra || {})))];
+  add("Contactos", all.map(c => {
+    const r = { Grupo: isDcdMember(c) ? "Días con Dios" : "Casa Dorada", Etiquetas: (c.tags || []).join(", "), Nombre: c.name || "", "Iglesia u organización": c.company || "", WhatsApp: c.phone || "", Correo: c.email || "", Cargo: c.cargo || "", Ciudad: c.city || "",
       Segmento: c.segment || "", Tipo: c.type || "", Etapa: c.stage || "", Temperatura: c.temperature || "", Potencial: c.potential || "", Nivel: c.level || "",
       Responsable: c.owner || "", "Qué busca": c.looking || "", "Producto elegido": c.chosenProduct ? c.chosenProduct.name : "", "Próx. seguimiento": isoDt(c.nextDate),
       "Qué hacer": c.nextAction || "", Observaciones: c.obs || "", "Total comprado": c.totalPurchased || "", "Última compra": dt(c.lastPurchaseAt),
       "Último mensaje": c.lastMessage || "", "Último mensaje del cliente": dt(c.lastInboundAt), "Creado": dt(c.createdAt), "Modificado": dt(c.updatedAt), "Modificado por": c.updatedBy || "", "ID": c.id };
     extraKeys.forEach(k => r["Excel: " + k] = (c.extra || {})[k] ?? "");
     return r; }));
-  add("Cotizaciones", S.quotes.map(q => ({ "Número": q.number, Cliente: q.contactName, Estado: q.status, Subtotal: q.subtotal || 0, "Descuento %": q.discount || 0, Total: q.total || 0,
+  add("Cotizaciones", raw("quotes").map(q => ({ "Número": q.number, Cliente: q.contactName, Estado: q.status, Subtotal: q.subtotal || 0, "Descuento %": q.discount || 0, Total: q.total || 0,
     "Válida hasta": isoDt(q.validUntil), Creada: dt(q.createdAt), Enviada: dt(q.sentAt), "Creada por": q.createdByName || "", Pedido: q.orderNumber || "", Notas: q.notes || "" })));
-  add("Productos cotizados", S.quotes.flatMap(q => (q.items || []).map(i => ({ "Cotización": q.number, Cliente: q.contactName, Estado: q.status, Producto: i.name, Cantidad: i.qty, "Precio unitario": i.price, Subtotal: i.qty * i.price }))));
-  add("Pedidos", S.orders.map(o => ({ "Número": o.number, Cliente: o.contactName, Estado: o.status, Pago: o.payment || "", Total: o.total || 0, "Cotización": o.quoteNumber || "",
+  add("Productos cotizados", raw("quotes").flatMap(q => (q.items || []).map(i => ({ "Cotización": q.number, Cliente: q.contactName, Estado: q.status, Producto: i.name, Cantidad: i.qty, "Precio unitario": i.price, Subtotal: i.qty * i.price }))));
+  add("Pedidos", raw("orders").map(o => ({ "Número": o.number, Cliente: o.contactName, Estado: o.status, Pago: o.payment || "", Total: o.total || 0, "Cotización": o.quoteNumber || "",
     Creado: dt(o.createdAt), "Creado por": o.createdByName || "", Notas: o.notes || "" })));
-  add("Productos", S.products.map(p => ({ Producto: p.name, "Categoría": p.category || "", Referencia: p.sku || "", "Descripción": p.desc || "", "Precio detal": p.priceRetail || 0,
+  add("Productos", raw("products").map(p => ({ Producto: p.name, "Categoría": p.category || "", Referencia: p.sku || "", "Descripción": p.desc || "", "Precio detal": p.priceRetail || 0,
     "Precio por mayor": p.priceWholesale || "", "Por mayor desde": p.minWholesale || "", Estado: p.active === false ? "Inactivo" : "Activo" })));
-  XLSX.writeFile(wb, `CasaDorada_CRM_${todayIso()}.xlsx`);
+  XLSX.writeFile(wb, `DiasConDios_CRM_${todayIso()}.xlsx`);
   try { localStorage.setItem("crm-last-export", String(Date.now())); } catch { }
 }
 function viewExportar(el) {
   let last = null; try { last = Number(localStorage.getItem("crm-last-export")) || null; } catch { }
   el.innerHTML = `<div class="page"><div class="page-head"><h1>Exportar Excel</h1></div>
     <div class="card" style="padding:22px;display:grid;gap:12px;max-width:720px">
-      <p style="margin:0">Descarga una copia de todo el CRM en un archivo de Excel con estas hojas: <b>Contactos</b> (${S.contacts.length}), <b>Cotizaciones</b> (${S.quotes.length}), <b>Productos cotizados</b>, <b>Pedidos</b> (${S.orders.length}) y <b>Productos</b> (${S.products.length}).</p>
+      <p style="margin:0">Descarga una copia de todo el CRM en un archivo de Excel con estas hojas: <b>Contactos</b> (${(S.allContacts.length ? S.allContacts : S.contacts).length}), <b>Cotizaciones</b> (${(S.raw.quotes || S.quotes).length}), <b>Productos cotizados</b>, <b>Pedidos</b> (${(S.raw.orders || S.orders).length}) y <b>Productos</b> (${(S.raw.products || S.products).length}).</p>
       <p class="muted" style="margin:0">Guárdala en tu Google Drive como copia de seguridad. Te recomiendo hacerlo cada semana. Las conversaciones de WhatsApp y las notas no se incluyen.</p>
       <p class="muted" style="margin:0">${last ? "Última copia desde este dispositivo: " + fmtDT(last) + (Date.now() - last > 7 * DAY ? " — ya pasó más de una semana." : ".") : "Todavía no has descargado una copia desde este dispositivo."}</p>
       ${isAdmin() ? '<button class="btn primary" id="doExport" style="justify-self:start">Descargar Excel</button>' : '<p class="muted" style="margin:0">Solo la administradora puede exportar.</p>'}</div></div>`;
@@ -3729,7 +3715,7 @@ const WA_FIELDS = new Proxy({}, { get: (_, k) => (dcdMode() ? WA_FIELDS_DCD : WA
 function waTplSection() {
   const d = S.waTpl, list = ((d && d.list) || []).filter(t => !dcdMode() || DCD_RX.test(norm(t.name || "")) || S.templates.some(x => x.waName === t.name));
   return `<h2 class="sec-t">Plantillas de WhatsApp (aprobadas por Meta)</h2>
-    <p class="muted" style="max-width:75ch">Con ellas escribes a clientes después de 24 horas sin respuesta, y envías difusiones desde <a href="#campanas">Campañas</a>. Créalas aquí: House Chat las envía a Meta para aprobación y te muestra el estado.</p>
+    <p class="muted" style="max-width:75ch">Con ellas escribes a clientes después de 24 horas sin respuesta, y envías difusiones desde <a href="#campanas">Campañas</a>. Créalas aquí: El CRM las envía a Meta para aprobación y te muestra el estado.</p>
     <div class="chrow" style="margin:8px 0 12px"><button class="btn primary" id="nwt">+ Crear plantilla de WhatsApp</button><button class="btn" id="syncWt">Actualizar estado</button>${d && d.at ? `<small class="muted">Revisado ${ago(d.at)}</small>` : ""}</div>
     ${list.length ? `<div class="table-wrap"><table class="t"><thead><tr><th>Plantilla</th><th>Categoría</th><th>Estado</th><th></th></tr></thead><tbody>
       ${list.map(t => `<tr><td><b class="mono" style="font-size:13px">${esc(t.name)}</b><small class="muted" style="display:block;white-space:pre-wrap">${esc((t.body || "").slice(0, 140))}</small></td><td>${esc(WA_CAT[t.category] || t.category)}</td>
@@ -3748,7 +3734,7 @@ function openWaTemplate() {
       <div><label class="lb" for="wtb">Mensaje</label><textarea class="in" id="wtb" rows="6" maxlength="1024" required placeholder="Hola {nombre}, tenemos {producto} con 30% de descuento solo esta semana. ¿Te envío las fotos?"></textarea>
         <div class="var-chips">${Object.keys(WA_FIELDS).map(k => `<button type="button" data-var="${k}">{${k}}</button>`).join("")}</div>
         <small class="muted">Toca un campo para insertarlo; se llena con los datos de cada cliente. No empieces ni termines el mensaje con un campo.</small></div>
-      <div><label class="lb" for="wtf2">Pie (opcional)</label><input class="in" id="wtf2" maxlength="60" placeholder="${dcdMode() ? "Días con Dios" : "Casa Dorada"} · Responde SALIR para no recibir más"></div>
+      <div><label class="lb" for="wtf2">Pie (opcional)</label><input class="in" id="wtf2" maxlength="60" placeholder="Días con Dios · Responde SALIR para no recibir más"></div>
       <div><label class="lb">Botones de respuesta rápida (opcional, hasta 3)</label><div class="grid3"><input class="in wtq" maxlength="25" placeholder="Sí, quiero verlas" aria-label="Botón 1"><input class="in wtq" maxlength="25" placeholder="Ahora no" aria-label="Botón 2"><input class="in wtq" maxlength="25" aria-label="Botón 3"></div></div>
       <div class="grid2"><div><label class="lb" for="wtut">Botón con enlace (opcional)</label><input class="in" id="wtut" maxlength="25" placeholder="Ver tienda"></div><div><label class="lb" for="wtuu">Enlace</label><input class="in" id="wtuu" placeholder="https://casadorada.co"></div></div>
     </div><div class="wt-side"><label class="lb">Así se verá</label><div class="wa-prev" id="wtp"></div><small class="muted" style="display:block;margin-top:8px">Meta la revisa, normalmente en minutos. Las de Marketing tienen costo por mensaje en WhatsApp; las de Utilidad son más baratas pero solo para información de pedidos o cotizaciones, no promociones.</small></div></div></div>
@@ -3810,7 +3796,7 @@ function viewEquipo(el) {
 const AUTH_ERR = { "auth/wrong-password": "La contraseña actual no es correcta.", "auth/invalid-credential": "La contraseña actual no es correcta.",
   "auth/weak-password": "La contraseña nueva es muy débil: usa al menos 6 caracteres.", "auth/too-many-requests": "Demasiados intentos. Espera unos minutos y vuelve a intentar.",
   "auth/requires-recent-login": "Por seguridad, sal y vuelve a entrar, y luego cambia la contraseña.", "auth/network-request-failed": "Sin conexión a internet." };
-// ======================= Aviso con sonido (con House Chat abierto) =======================
+// ======================= Aviso con sonido (con el CRM abierto) =======================
 // Cuando llega un mensaje nuevo de un cliente: suena una campanita y aparece un aviso arriba; al tocarlo se abre el chat.
 // Safari solo deja sonar después de que la persona toca la pantalla una vez: el primer toque "desbloquea" el audio.
 const soundOn = () => { try { return localStorage.getItem("crm-sound") !== "0"; } catch { return true; } };
@@ -3857,7 +3843,7 @@ function inboundAlert(prev, list) {
 
 // ======================= Notificaciones push =======================
 // Cada mensaje de un cliente avisa en este dispositivo (función notificarMensaje). En iPhone/iPad Apple solo lo permite
-// con House Chat agregado a la pantalla de inicio.
+// con el CRM agregado a la pantalla de inicio.
 const isIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 const isStandalone = () => (window.matchMedia && matchMedia("(display-mode: standalone)").matches) || navigator.standalone === true;
 const pushSupported = () => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
@@ -3891,7 +3877,7 @@ async function enablePush() {
   const st = pushState();
   if (st === "instalar") return showInstallHelp();
   if (st === "nosoportado") return toast("Este navegador no permite notificaciones. Usa Chrome, Edge o Safari actualizado.");
-  if (st === "bloqueado") return toast("Las notificaciones están bloqueadas: permítelas para House Chat en los ajustes del navegador o del iPad.");
+  if (st === "bloqueado") return toast("Las notificaciones están bloqueadas: permítelas para el CRM en los ajustes del navegador o del iPad.");
   const perm = await Notification.requestPermission(); // primero, dentro del toque (Safari lo exige)
   if (perm !== "granted") return toast("No se activaron las notificaciones.");
   try {
@@ -3922,16 +3908,16 @@ function openPushMenu() {
   };
   m.showModal();
 }
-// iPhone/iPad: primero hay que agregar House Chat a la pantalla de inicio
+// iPhone/iPad: primero hay que agregar el CRM a la pantalla de inicio
 function showInstallHelp() {
   const m = $("#modal");
   m.innerHTML = `<div class="mh"><h2>Notificaciones en ${/iPhone/.test(navigator.userAgent) ? "iPhone" : "iPad"}</h2><button class="iconbtn" id="ix" aria-label="Cerrar">✕</button></div>
-    <div class="mb"><p style="margin:0 0 10px">En iPhone y iPad, Apple solo permite notificaciones (en Safari y también en Chrome) cuando House Chat está en tu pantalla de inicio. Mientras tanto, con la página abierta te avisa con sonido. Para recibirlas aunque esté cerrada:</p>
+    <div class="mb"><p style="margin:0 0 10px">En iPhone y iPad, Apple solo permite notificaciones (en Safari y también en Chrome) cuando el CRM está en tu pantalla de inicio. Mientras tanto, con la página abierta te avisa con sonido. Para recibirlas aunque esté cerrada:</p>
       <ol class="steps">${/CriOS|EdgiOS|FxiOS/.test(navigator.userAgent)
         ? `<li>En ${/CriOS/.test(navigator.userAgent) ? "Chrome" : /EdgiOS/.test(navigator.userAgent) ? "Edge" : "Firefox"}, toca el botón <b>Compartir</b> (el cuadrado con la flecha, arriba a la derecha en la barra de la dirección; si no lo ves, está en el menú <b>⋯</b>).</li>`
         : `<li>En Safari, toca el botón <b>Compartir</b> (el cuadrado con la flecha hacia arriba).</li>`}
         <li>Elige <b>Agregar a pantalla de inicio</b> (o <b>Agregar a inicio</b>) y toca <b>Agregar</b>.</li>
-        <li>Abre <b>House Chat</b> desde el ícono nuevo e inicia sesión.</li>
+        <li>Abre <b>El CRM</b> desde el ícono nuevo e inicia sesión.</li>
         <li>Toca <b>Activar</b> en el aviso de notificaciones (o la campana del menú) y permite las notificaciones.</li></ol></div>
     <div class="mf"><span class="spacer"></span><button class="btn primary" id="iok">Entendido</button></div>`;
   $("#ix").onclick = $("#iok").onclick = () => m.close();
@@ -4055,8 +4041,8 @@ export function parseWorkbook(rowsBySheet, opts = {}) {
 function viewImportar(el) {
   el.innerHTML = `<div class="page"><div class="page-head"><h1>Importar Excel</h1></div>
     <div class="card" style="padding:20px;display:grid;gap:12px;max-width:720px">
-      <div class="card soft" style="padding:12px 14px"><b>Lista de Días con Dios</b><p class="muted" style="margin:4px 0 0">Una hoja con columnas <b>Nombre</b> y <b>WhatsApp</b> (o Teléfono / Celular). Llama la hoja «Días con Dios»${dcdMode() ? " o cualquier nombre: el CRM está en modo Días con Dios" : ""}. Cada número queda con la etiqueta <b>Días con Dios</b> (y las de una columna <b>Etiquetas</b>, separadas por coma, si la pones), listo para enviarle una difusión desde Campañas. Si ya existía (por ejemplo, un cliente de Casa Dorada), solo se le agrega la etiqueta.</p></div>
-      <p style="margin:0">Carga tu archivo <b>CasaDorada_CRM.xlsx</b> (en Google Drive: Archivo › Descargar › Microsoft Excel). Se importan las pestañas de prospectos y clientes; los datos que no tienen campo propio quedan en "Datos del Excel" dentro de cada ficha.</p>
+      <div class="card soft" style="padding:12px 14px"><b>Lista de Días con Dios</b><p class="muted" style="margin:4px 0 0">Una hoja con columnas <b>Nombre</b> y <b>WhatsApp</b> (o Teléfono / Celular). La hoja puede tener cualquier nombre. Cada número queda con la etiqueta <b>Días con Dios</b> (y las de una columna <b>Etiquetas</b>, separadas por coma, si la pones), listo para enviarle una difusión desde Campañas. Si ya existía, solo se le agrega la etiqueta.</p></div>
+      <p style="margin:0">Si tu lista está en Google Sheets, descárgala con Archivo › Descargar › Microsoft Excel. Los datos que no tienen campo propio quedan en "Datos del Excel" dentro de cada ficha.</p>
       <p class="muted" style="margin:0">Los contactos con el mismo WhatsApp se unen en una sola ficha. Si vuelves a importar, se actualizan los que ya existen y no se borra nada.</p>
       ${isAdmin() ? `<label class="btn primary" style="justify-self:start">Elegir archivo<input type="file" id="xf" accept=".xlsx,.xls" hidden></label>` : '<p class="muted">Solo la administradora puede importar.</p>'}
       <pre id="xr" class="muted" style="white-space:pre-wrap;margin:0">${esc(S.importMsg || "")}</pre></div></div>`;

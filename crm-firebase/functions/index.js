@@ -1,4 +1,4 @@
-// Funciones del CRM Casa Dorada:
+// Funciones del CRM de Días con Dios:
 // - whatsappWebhook: recibe los mensajes y estados de la API de WhatsApp (Meta)
 // - waStatus: revisa con Meta el estado del número, la cuenta y la suscripción (también cada hora)
 // - sendWhatsApp: envía texto (ventana de 24 h abierta) o plantillas aprobadas
@@ -535,12 +535,7 @@ exports.copiloto = onCall({ region: REGION, invoker: "public", secrets: [ANTHROP
   throw new HttpsError("invalid-argument", "Acción desconocida.");
 });
 // Cada 10 minutos analiza las conversaciones con mensajes nuevos o sin analizar (probabilidad, siguiente paso, riesgo…)
-exports.analizarConversaciones = onSchedule({ schedule: "every 10 minutes", timeZone: "America/Bogota", region: REGION, secrets: [ANTHROPIC_API_KEY],
-  timeoutSeconds: 540, memory: "512MiB" }, async () => {
-  const cfg = await db.doc("settings/asesora").get();
-  if (!ANTHROPIC_API_KEY.value() || (cfg.exists && cfg.get("autoAnalisis") === false)) return;
-  console.log("análisis automático", await COPILOTO.barrido());
-});
+// (Se retiró el análisis automático de ventas cada 10 minutos: era de Casa Dorada)
 
 // Fotos, audios, videos y documentos que mandan los clientes: se descargan y se guardan para verlos en el chat
 const MEDIA_BUCKET = (PROJECT || "crm-casa-dorada") + "-media";
@@ -804,7 +799,7 @@ exports.voz = onCall({ region: REGION, invoker: "public", timeoutSeconds: 60 }, 
       const key = ((await db.doc("private/voz").get()).data() || {}).apiKey, voice = String(d.voiceId || ((await db.doc("settings/voz").get()).data() || {}).voiceId || "");
       if (!key || !voice) throw new Error("Primero conecta ElevenLabs y elige una voz.");
       const r = await fetch(`${XI}/text-to-speech/${encodeURIComponent(voice)}?output_format=mp3_44100_64`, { method: "POST", headers: { "xi-api-key": key, "Content-Type": "application/json", Accept: "audio/mpeg" },
-        body: JSON.stringify({ text: String(d.text || "Hola, te habla la asesora de Casa Dorada. ¿En qué te puedo ayudar?").slice(0, 300), model_id: "eleven_multilingual_v2" }) });
+        body: JSON.stringify({ text: String(d.text || "Hola, te escribimos de Días con Dios. ¿En qué te podemos acompañar?").slice(0, 300), model_id: "eleven_multilingual_v2" }) });
       if (!r.ok) throw new Error("ElevenLabs no pudo generar el audio (" + r.status + ").");
       return { audio: Buffer.from(await r.arrayBuffer()).toString("base64") };
     }

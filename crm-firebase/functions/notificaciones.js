@@ -77,7 +77,7 @@ module.exports = function notificaciones({ db, fetchFn = (...a) => fetch(...a) }
   }
   async function sendTo(uids, payload) {
     if (!uids.length) return { enviadas: 0 };
-    const dcd = ((await db.doc("settings/asesora").get()).data() || {}).mode === "dcd"; // modo Días con Dios: su logo y su nombre
+    const dcd = true; // Días con Dios: su logo y su nombre
     payload = { icon: dcd ? "/logo-dcd-512.png" : "/icon-512.png", ...payload, ...(payload.title === "House Chat" && dcd ? { title: "Días con Dios" } : {}) };
     const subs = (await db.collection("pushSubs").get()).docs.filter(d => uids.includes(d.get("uid")));
     const res = await Promise.all(subs.map(d => sendOne(d, payload).catch(e => { console.error("push", e.message); return "error"; })));
