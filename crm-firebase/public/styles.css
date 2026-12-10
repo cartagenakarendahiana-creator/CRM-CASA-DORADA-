@@ -1401,3 +1401,60 @@ h2.sec-t+.chgrid,.wapanel+h2.sec-t{margin-top:26px}
   :root[data-mode="dcd"] .login .card,:root[data-mode="dcd"] .login-card{background:#1c1a17}
   :root[data-mode="dcd"] .conv .avatar{box-shadow:0 0 0 2px #191715,0 0 0 3px rgba(201,164,106,.3)}
 }
+
+/* ===== Acabado Días con Dios: tipografía, tablas, tarjetas y detalles ===== */
+:root[data-mode="dcd"] .kchips button{color:var(--ink)}
+:root[data-mode="dcd"] .kc-msg{color:var(--muted)}
+:root[data-mode="dcd"] ::selection{background:rgba(201,164,106,.35)}
+
+/* Títulos con letra elegante, a juego con el logo */
+:root[data-mode="dcd"] .page-head h1,:root[data-mode="dcd"] .hoy-head h1{font-family:"Playfair Display",Georgia,"Times New Roman",serif;font-weight:600;font-size:30px;letter-spacing:0;color:var(--ink);line-height:1.15}
+:root[data-mode="dcd"] .page-head .sub{color:var(--muted);font-size:13.5px}
+:root[data-mode="dcd"] .page-head{padding-bottom:4px;margin-bottom:18px;border-bottom:1px solid transparent;background:linear-gradient(90deg,var(--dcd-gold-3),transparent 60%) bottom/100% 1px no-repeat}
+:root[data-mode="dcd"] .eyebrow,:root[data-mode="dcd"] .lb{color:var(--dcd-gold-ink);letter-spacing:.08em}
+
+/* Tablas cálidas */
+:root[data-mode="dcd"] .t{border-radius:14px;overflow:hidden;background:var(--bg)}
+:root[data-mode="dcd"] .t th{background:#faf5ec;color:#8a7a60;font-weight:600;font-size:11px;letter-spacing:.09em;border-bottom:1px solid var(--line)}
+:root[data-mode="dcd"] .t td{border-bottom:1px solid #f2ece1}
+:root[data-mode="dcd"] .t tbody tr{transition:background .12s}
+:root[data-mode="dcd"] .t tbody tr:hover{background:#fbf6ee}
+
+/* Tarjetas, bloques y vacíos */
+:root[data-mode="dcd"] .card,:root[data-mode="dcd"] .tile,:root[data-mode="dcd"] .fs,:root[data-mode="dcd"] .cfg-card{border-radius:16px;border:1px solid var(--line);background:var(--bg)}
+:root[data-mode="dcd"] .empty{border:1px dashed #dccdb2;background:linear-gradient(180deg,#fffdf9,#faf5ec);border-radius:16px;color:var(--muted)}
+:root[data-mode="dcd"] .empty b{color:var(--ink);font-family:"Playfair Display",Georgia,serif;font-weight:600;font-size:17px}
+:root[data-mode="dcd"] .kpis{background:var(--bg);border:1px solid var(--line);border-radius:14px;box-shadow:0 1px 2px rgba(60,45,20,.04)}
+:root[data-mode="dcd"] .kpis b{color:var(--dcd-gold-ink)}
+
+/* Embudo */
+:root[data-mode="dcd"] .col{background:linear-gradient(180deg,#f6efe3,#f9f5ee);border-radius:16px;padding-bottom:6px}
+:root[data-mode="dcd"] .deal{background:var(--bg);border-color:#eee5d5;border-radius:12px;box-shadow:0 1px 2px rgba(60,45,20,.06)}
+:root[data-mode="dcd"] .deal:hover{box-shadow:0 6px 16px rgba(60,45,20,.10);border-color:#e2d3b8}
+:root[data-mode="dcd"] .kchips button{border-color:#e6dccb;background:var(--bg)}
+:root[data-mode="dcd"] .kchips button:hover{border-color:var(--dcd-gold-2)}
+:root[data-mode="dcd"] .kchips button.on{background:linear-gradient(180deg,#b48f55,#9c7840);border-color:#93703a;color:#fff}
+:root[data-mode="dcd"] .kchips button.on span{color:#fff}
+:root[data-mode="dcd"] .segctl{background:#f3ecdf;border-color:#e6dccb}
+:root[data-mode="dcd"] .segctl button.on{color:var(--dcd-gold-ink)}
+
+/* Etiquetas y estados */
+:root[data-mode="dcd"] .pill,:root[data-mode="dcd"] .tag{border-radius:999px}
+
+/* Barras de desplazamiento finas y doradas */
+:root[data-mode="dcd"] *{scrollbar-width:thin;scrollbar-color:#d8c7a6 transparent}
+:root[data-mode="dcd"] ::-webkit-scrollbar{width:9px;height:9px}
+:root[data-mode="dcd"] ::-webkit-scrollbar-thumb{background:#dccbab;border-radius:9px;border:2px solid transparent;background-clip:padding-box}
+:root[data-mode="dcd"] ::-webkit-scrollbar-thumb:hover{background:#c9a46a;background-clip:padding-box;border:2px solid transparent}
+:root[data-mode="dcd"] .side ::-webkit-scrollbar-thumb{background:#3a342b;background-clip:padding-box}
+
+@media (prefers-color-scheme: dark){
+  :root[data-mode="dcd"] .t th{background:#211e1a;color:#b5a585}
+  :root[data-mode="dcd"] .t td{border-bottom-color:#2a2621}
+  :root[data-mode="dcd"] .t tbody tr:hover{background:#221f1b}
+  :root[data-mode="dcd"] .empty{background:linear-gradient(180deg,#1c1a17,#191715);border-color:#3a3328}
+  :root[data-mode="dcd"] .col{background:linear-gradient(180deg,#1d1a16,#191715)}
+  :root[data-mode="dcd"] .deal{border-color:#2c2823}
+  :root[data-mode="dcd"] .segctl{background:#211e1a;border-color:#2c2823}
+  :root[data-mode="dcd"] .kchips button{border-color:#332e27}
+}

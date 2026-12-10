@@ -131,9 +131,9 @@ const viewPipes = keep => { if (!dcdMode()) return pipes(); const d = pipes().fi
 const pipeOf = c => pipes().find(p => p.id === ((c && c.pipeline) || "ventas")) || pipes()[0];
 const stagesOf = c => pipeOf(c).stages;
 const allStages = () => [...new Set(pipes().flatMap(p => p.stages))];
-const ST_COLORS = ["#8cb8ff", "#5fcde4", "#f5c84c", "#ff9f5a", "#b48cff", "#f78fb3", "#7bd389", "#a0aec0"];
-const stColor = (st, i) => st === "Ganado" ? "#3dbb73" : st === "Perdido" ? "#ff6b6b" : ST_COLORS[i % ST_COLORS.length];
-const SEGMENTS = ["Hoteles", "Servicio", "Distribución", "Dotación", "WhatsApp", "Otro"];
+const ST_COLORS = ["#c9a46a", "#a8834a", "#8c6b3f", "#b8925c", "#7b6a8f", "#9a6a55", "#6f7d5c", "#5f6f7a"]; // dorados y tonos tierra, como el logo
+const stColor = (st, i) => st === "Ganado" ? "#5f8f5f" : st === "Perdido" ? "#b5615a" : ST_COLORS[i % ST_COLORS.length];
+const SEGMENTS = ["Días con Dios", "WhatsApp", "Otro"];
 const TEMPS = ["🔥 Caliente", "🌤 Tibio", "❄️ Frío"];
 const Q_STATUS = ["Borrador", "Enviada", "Aceptada", "Rechazada", "Convertida"];
 const O_STATUS = ["Nuevo", "En preparación", "Enviado", "Entregado", "Cancelado"];
@@ -790,7 +790,7 @@ const reachHtml = r => `<b>${r.total}</b> contactos · <span class="ok">${r.now}
 function viewCampanas(el) {
   const adm = isAdmin(), list = S.campaigns || [];
   const st = s => ({ borrador: '<span class="pill">Borrador</span>', enviando: '<span class="pill amber">Enviando de a poco…</span>', pausada: '<span class="pill red">Pausada</span>', enviada: '<span class="pill green">Enviada</span>' }[s] || "");
-  el.innerHTML = `<div class="page"><div class="page-head"><h1>Campañas</h1><span class="sub">Mensajes a un grupo de clientes, con resultados.</span><span class="spacer"></span>
+  el.innerHTML = `<div class="page"><div class="page-head"><h1>Campañas</h1><span class="sub">Mensajes a un grupo de personas de la comunidad, con resultados.</span><span class="spacer"></span>
       ${adm ? '<button class="btn primary" id="newCamp">+ Nueva campaña</button>' : ""}</div>
     ${dcdMode() && adm ? (() => { const ap = dcdCfg().autoPlan || {}, comm = S.allContacts.filter(c => isDcdExcel(c) && !c.optOut && !c.archived).length;
       return `<div class="card" style="padding:16px 18px;margin-bottom:16px;display:flex;gap:14px;align-items:center;flex-wrap:wrap;border-left:4px solid var(--dcd)">
@@ -2222,7 +2222,7 @@ function viewEmbudo(el) {
   const ot = orderTotals(), val = c => ot[c.id] || qv[c.id] || 0;
   let inPipe = base.filter(c => pipeOf(c).id === pipe.id && (!f.seg || c.segment === f.seg) && (!f.owner || c.owner === f.owner));
   if (q) inPipe = inPipe.filter(c => norm([c.name, c.company, c.phone, c.city, c.lastMessage, c.chosenProduct && c.chosenProduct.name].join(" ")).includes(q));
-  const CHIPS = [["", "Todas", () => true], ["aten", "Requieren atención", needsHuman], ["escribir", "Puedo escribir", c => canSend(c) && winInfo(c).open], ["pedido", "Con pedido", c => !!ot[c.id]], ["sinresp", "Sin responsable", c => !c.owner], ["ia", "✨ Más probables", c => !!c.ai && c.ai.probabilidad >= 60]];
+  const CHIPS = [["", "Todas", () => true], ["aten", "Requieren atención", needsHuman], ["escribir", "Puedo escribir", c => canSend(c) && winInfo(c).open], ["sinresp", "Sin responsable", c => !c.owner], ["ia", "✨ Más probables", c => !!c.ai && c.ai.probabilidad >= 60]];
   const chip = CHIPS.find(x => x[0] === (f.chip || "")) || CHIPS[0];
   const list = inPipe.filter(chip[2]);
   const stages = f.showLost ? pipe.stages : pipe.stages.filter(st => st !== "Perdido");
@@ -2255,7 +2255,7 @@ function viewEmbudo(el) {
       <div class="kchips">${CHIPS.map(([k, t, fn]) => `<button class="${chip[0] === k ? "on" : ""}" data-chip="${k}">${t}${k ? ` <span class="tabnum">${inPipe.filter(fn).length}</span>` : ""}</button>`).join("")}
         <button class="${f.showLost ? "on" : ""}" id="ef3">Perdidos</button></div>
       <select class="in emb-owner" id="ef2" aria-label="Responsable"><option value="">Todos los responsables</option>${owners.map(o => `<option ${f.owner === o ? "selected" : ""}>${esc(o)}</option>`).join("")}</select>
-      <span class="emb-sum"><b class="tabnum">${shown.length}</b> personas · <b class="tabnum">${money(shown.reduce((a, c) => a + val(c), 0))}</b></span></div>
+      <span class="emb-sum"><b class="tabnum">${shown.length}</b> personas</span></div>
     <div class="board kboard">${stages.map(st => {
       const cards = list.filter(c => stageOfC(c) === st).sort((a, b) => (needsHuman(b) - needsHuman(a)) || ((Math.max(b.lastInboundAt || 0, b.lastOutboundAt || 0) || b.stageAt || 0) - (Math.max(a.lastInboundAt || 0, a.lastOutboundAt || 0) || a.stageAt || 0)));
       const total = cards.reduce((a, c) => a + val(c), 0), lim = more[st] || 40, allOn = cards.length && cards.every(c => sel.has(c.id));
@@ -2341,7 +2341,7 @@ function viewContactos(el) {
   const shown = list.slice(0, S.conShow || 300);
   el.innerHTML = `<div class="page" style="max-width:none"><div class="page-head"><h1>Contactos</h1><span class="sub tabnum">${list.length} de ${S.contacts.length}</span>${f.form ? `<button class="pill" id="clrForm">Formulario: ${esc((byId(S.forms, f.form) || {}).name || "")} ✕</button>` : ""}<span class="spacer"></span>
       <button class="btn primary" id="newC">+ Nuevo contacto</button></div>
-    <div class="toolbar"><input class="in" id="cq" placeholder="Buscar nombre, hotel, teléfono, ciudad…" value="${esc(S.search)}">
+    <div class="toolbar"><input class="in" id="cq" placeholder="Buscar nombre, iglesia, teléfono, ciudad…" value="${esc(S.search)}">
       <select class="in" id="f1"><option value="">Segmento</option>${SEGMENTS.map(s => `<option ${f.seg === s ? "selected" : ""}>${s}</option>`).join("")}</select>
       <select class="in" id="f2"><option value="">Etapa</option>${allStages().map(s => `<option ${f.stage === s ? "selected" : ""}>${s}</option>`).join("")}</select>
       <select class="in" id="f3"><option value="">Tipo</option>${["Prospecto", "Cliente"].map(s => `<option ${f.type === s ? "selected" : ""}>${s}</option>`).join("")}</select>
@@ -2361,7 +2361,7 @@ function viewContactos(el) {
 
 const C_FIELDS = [
   ["Contacto", [["name", "Nombre"], ["phone", "WhatsApp", "tel"], ["email", "Correo", "email"], ["cargo", "Cargo"]]],
-  ["Empresa", [["company", "Iglesia u organización"], ["city", "Ciudad"], ["segment", "Segmento", SEGMENTS], ["type", "Tipo", ["Prospecto", "Cliente"]],
+  ["Iglesia", [["company", "Iglesia u organización"], ["city", "Ciudad"], ["segment", "Segmento", SEGMENTS], ["type", "Tipo", ["Prospecto", "Cliente"]],
     ["docType", "Tipo de documento", ["CC", "NIT", "CE"]], ["docId", "Cédula / NIT"], ["address", "Dirección", "wide"]]],
   ["Venta", [["pipeline", "Embudo", "pipes"], ["stage", "Etapa", "stages"], ["temperature", "Temperatura", TEMPS], ["potential", "Potencial", ["Alto", "Medio", "Bajo"]], ["level", "Nivel", ["3", "2", "1", "0", "-1"]],
     ["owner", "Responsable", "team"], ["reorderDays", "Recompra cada (días)", "num"], ["tags", "Etiquetas (separadas por coma)", "tags"], ["looking", "Qué busca", "wide"]]],
@@ -3195,7 +3195,7 @@ function viewSegmentos(el) {
   el.innerHTML = `<div class="page" style="max-width:1000px"><div class="page-head"><div><h1>Segmentos</h1><span class="sub">Grupos de contactos para trabajar la base: clientes, fríos, VIP o los de una etapa del embudo. Los <b>manuales</b> se llenan desde cada chat con una etiqueta; los <b>dinámicos</b> se llenan solos con reglas y siempre están al día.</span></div><span class="spacer"></span><button class="btn primary" id="nSeg">+ Nuevo segmento</button></div>
     ${segs.length ? `<div style="display:grid;gap:10px">${segs.map(s => { const n = S.contacts.filter(c => inSegment(c, s, stats)).length; return `<div class="card seg-c" data-seg="${s.id}"><div style="flex:1;min-width:220px"><b>${esc(s.name)}</b> <span class="pill ${s.type === "manual" ? "" : "green"}">${s.type === "manual" ? "manual" : "dinámico"}</span><small class="muted" style="display:block">${esc(segDesc(s))}</small></div>
       <div class="seg-n"><b class="tabnum">${n}</b><small class="muted">contactos</small></div><button class="btn sm" data-segsend="${s.id}" ${n ? "" : "disabled"}>Difundir</button></div>`; }).join("")}</div>`
-      : `<div class="empty"><p><b>Aún no hay segmentos.</b> Ideas: «Clientes que compraron más de $300.000», «Llegaron por anuncio y no compraron», «No compran hace 90 días».</p></div>`}</div>`;
+      : `<div class="empty"><p><b>Aún no hay segmentos.</b> Ideas: «Van al día con el plan de lectura», «Se atrasaron más de una semana», «Escribieron este mes y no han vuelto».</p></div>`}</div>`;
   $("#nSeg").onclick = () => openSegment(null);
   $$("[data-seg]", el).forEach(d => d.onclick = e => { if (!e.target.closest("[data-segsend]")) openSegment(d.dataset.seg); });
   $$("[data-segsend]", el).forEach(b => b.onclick = () => { const s = byId(S.segments, b.dataset.segsend); openCampaign(null, { segmentId: s.id }); });
