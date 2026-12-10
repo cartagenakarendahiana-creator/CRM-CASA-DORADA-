@@ -1458,3 +1458,78 @@ h2.sec-t+.chgrid,.wapanel+h2.sec-t{margin-top:26px}
   :root[data-mode="dcd"] .segctl{background:#211e1a;border-color:#2c2823}
   :root[data-mode="dcd"] .kchips button{border-color:#332e27}
 }
+
+/* ===== Días con Dios compacto: menos espacio vacío, todo más a la mano ===== */
+@media (min-width:861px){
+  :root[data-mode="dcd"] .app{grid-template-columns:224px 1fr}
+}
+/* Barra lateral */
+:root[data-mode="dcd"] .brand.dcd-word img{max-height:30px}
+:root[data-mode="dcd"] .side-search{padding:6px 10px;border-radius:9px}
+:root[data-mode="dcd"] .nav button{padding:6px 10px;font-size:13.8px;gap:10px;min-height:32px}
+:root[data-mode="dcd"] .nav button .ico{width:17px;height:17px}
+:root[data-mode="dcd"] .nav h4{margin:10px 0 2px;font-size:11px;letter-spacing:.12em;text-transform:uppercase}
+:root[data-mode="dcd"] .side-user{padding-top:8px;padding-bottom:8px}
+
+/* Páginas */
+:root[data-mode="dcd"] .page{padding:16px 22px 28px}
+:root[data-mode="dcd"] .page-head{margin-bottom:12px;padding-bottom:6px;gap:10px;align-items:center}
+:root[data-mode="dcd"] .page-head h1,:root[data-mode="dcd"] .hoy-head h1{font-size:24px}
+:root[data-mode="dcd"] .toolbar{margin-bottom:10px;gap:8px}
+:root[data-mode="dcd"] .btn{min-height:32px;height:auto;padding:5px 12px;font-size:13px}
+:root[data-mode="dcd"] .btn.sm{min-height:28px;padding:3px 10px;font-size:12.5px}
+:root[data-mode="dcd"] .in{min-height:34px}
+:root[data-mode="dcd"] .t td{padding:8px 12px}
+:root[data-mode="dcd"] .t th{padding:7px 12px}
+
+/* Hoy */
+:root[data-mode="dcd"] .hoy-head{padding:10px 20px}
+:root[data-mode="dcd"] .hoy-head .stat,:root[data-mode="dcd"] .hoy-head .kpi{padding:6px 12px}
+:root[data-mode="dcd"] .detail{padding:14px 20px 22px}
+:root[data-mode="dcd"] .hd-head{gap:10px}
+:root[data-mode="dcd"] .hd-fields{margin-top:10px}
+:root[data-mode="dcd"] .field{padding:8px 12px}
+:root[data-mode="dcd"] .detail section.next{margin-top:14px;padding:12px 14px;border-radius:14px}
+:root[data-mode="dcd"] .next-task{margin-top:8px}
+:root[data-mode="dcd"] .sugg{margin-top:10px}
+:root[data-mode="dcd"] .next-actions{margin-top:10px;padding-top:10px;flex-wrap:wrap;align-items:center}
+:root[data-mode="dcd"] .detail section.last{margin-top:14px}
+:root[data-mode="dcd"] .lastmsgs{padding:10px 12px;border-radius:14px}
+:root[data-mode="dcd"] .today-list .tcard,:root[data-mode="dcd"] .today-list .trow{padding:7px 10px}
+
+/* Conversaciones */
+:root[data-mode="dcd"] .conv{min-height:60px;gap:12px;padding-left:12px}
+:root[data-mode="dcd"] .conv .avatar{width:42px;height:42px;font-size:16px}
+:root[data-mode="dcd"] .conv .meta{padding:9px 12px 9px 0}
+:root[data-mode="dcd"] .conv .l1 b{font-size:14.5px;font-weight:600}
+:root[data-mode="dcd"] .conv .l2{font-size:13px}
+:root[data-mode="dcd"] .chat-list .search{padding:8px 10px 6px}
+:root[data-mode="dcd"] .chat-top{min-height:54px;padding:7px 14px}
+:root[data-mode="dcd"] .aibar{padding:4px 14px;font-size:12.5px}
+:root[data-mode="dcd"] .msgs{padding:12px 6% 10px}
+:root[data-mode="dcd"] .composer{padding:6px 12px 8px;gap:4px}
+:root[data-mode="dcd"] .composer textarea.in{min-height:38px;padding:8px 14px;font-size:14.5px}
+:root[data-mode="dcd"] .composer .btn,:root[data-mode="dcd"] .composer select.in{min-height:28px;padding:3px 10px;font-size:12.5px;border-radius:999px}
+:root[data-mode="dcd"] .composer .note-row .in{padding:4px 12px;min-height:28px;font-size:12.5px}
+:root[data-mode="dcd"] .send{width:40px;height:40px}
+:root[data-mode="dcd"] .chat-info{padding:14px;gap:10px}
+
+/* Embudo */
+:root[data-mode="dcd"] .emb-filters{padding-bottom:8px;margin-bottom:10px;gap:8px}
+:root[data-mode="dcd"] .emb-tabs{margin-bottom:8px}
+:root[data-mode="dcd"] .kchips button{padding:4px 11px;font-size:12.8px}
+:root[data-mode="dcd"] .col{min-width:250px;width:250px}
+:root[data-mode="dcd"] .col-head{padding:9px 12px 7px}
+:root[data-mode="dcd"] .deal{padding:8px 10px;gap:3px}
+:root[data-mode="dcd"] .deal .kc-msg{font-size:12.8px}
+:root[data-mode="dcd"] .kc-stage{min-height:28px;height:28px;font-size:12.5px;padding:0 8px}
+
+/* Integraciones y bloques */
+:root[data-mode="dcd"] .hub-g{margin-bottom:16px}
+:root[data-mode="dcd"] .hub-gh{margin-bottom:8px}
+:root[data-mode="dcd"] .itiles{gap:10px;grid-template-columns:repeat(auto-fill,minmax(250px,1fr))}
+:root[data-mode="dcd"] .itile{padding:11px 12px;gap:12px;border-radius:14px}
+:root[data-mode="dcd"] .itile:hover{border-color:var(--dcd-gold-2)}
+:root[data-mode="dcd"] .itile-ic{width:38px;height:38px;border-radius:10px}
+:root[data-mode="dcd"] .card{padding:14px 16px}
+:root[data-mode="dcd"] .empty{padding:22px}
