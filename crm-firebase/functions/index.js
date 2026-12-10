@@ -16,7 +16,6 @@
 // - autoNuevoContacto, autoEtapa, autoMensaje, autoSinRespuesta, runCampaign: automatizaciones y campañas (ver automatizaciones.js)
 // - integrations, api, intCotizacion, intPedido: webhooks salientes y API con clave (ver integraciones.js)
 // - forms: formularios de captura públicos que crean contactos (ver formularios.js)
-// - shopifyWebhook, apps: Shopify (pedidos, clientes, carritos, productos) y Siigo (facturas) (ver apps.js)
 // WhatsApp por código QR: si no hay WA_PHONE_ID y el puente está conectado (settings/channels.waqr.on), los envíos
 // quedan en la colección waOutbox y el puente de la carpeta whatsapp-qr los manda desde el celular vinculado.
 const crypto = require("crypto");
@@ -834,42 +833,7 @@ exports.forms = onRequest({ region: REGION, invoker: "public" }, async (req, res
   catch (e) { console.error("forms", e); res.status(500).json({ error: "Error del servidor." }); }
 });
 
-// ---------- Aplicaciones: Shopify y Siigo ----------
-const APPS = require("./apps")({ db, admin, phoneId });
-exports.shopifyWebhook = onRequest({ region: REGION, invoker: "public" }, async (req, res) => {
-  if (req.method !== "POST") return res.sendStatus(405);
-  try { await APPS.shopifyWebhook(req, res); }
-  catch (e) { console.error("shopify", e); res.sendStatus(500); } // Shopify reintenta
-});
-// Shopify al día: cada hora se vuelven a leer los productos (stock, precios, fotos) y los descuentos
-exports.sincronizarShopify = onSchedule({ schedule: "every 60 minutes", timeZone: "America/Bogota", region: REGION, timeoutSeconds: 540, memory: "512MiB" }, async () => {
-  try { console.log("productos de Shopify", await APPS.syncProducts()); } catch (e) { console.error("productos de Shopify", e.message); }
-  try { console.log("descuentos de Shopify", await APPS.syncDiscounts()); } catch (e) { console.error("descuentos de Shopify", e.message); }
-  try { console.log("carritos de Shopify", await APPS.syncCheckouts()); } catch (e) { console.error("carritos de Shopify", e.message); }
-});
-
-// ---------- Carritos abandonados: recordatorio por WhatsApp (ver carritos.js) ----------
-const CART = require("./carritos")({ db, send: autoSend });
-exports.recordarCarritos = onSchedule({ schedule: "every 15 minutes", timeZone: "America/Bogota", ...AUTO_OPTS, timeoutSeconds: 300 }, async () => {
-  console.log("carritos", await CART.sweep());
-});
-exports.carritos = onCall({ ...AUTO_OPTS, invoker: "public", timeoutSeconds: 300 }, async req => {
-  const me = await requireMember(req);
-  if (me.role !== "admin") throw new HttpsError("permission-denied", "Solo la administradora maneja los carritos.");
-  const d = req.data || {};
-  try {
-    if (d.action === "recordar") return { out: await CART.remind(String(d.id || ""), { manual: true, byName: me.name || "Equipo" }) };
-    if (d.action === "sincronizar") return { out: await APPS.syncCheckouts() };
-    throw new Error("Acción desconocida.");
-  } catch (e) { throw new HttpsError("failed-precondition", e.message); }
-});
-exports.apps = onCall({ region: REGION, invoker: "public", timeoutSeconds: 300 }, async req => {
-  const me = await requireMember(req);
-  const { action } = req.data || {};
-  if (action !== "siigoInvoice" && me.role !== "admin") throw new HttpsError("permission-denied", "Solo la administradora puede configurar aplicaciones.");
-  try { return await APPS.manage(action, req.data || {}); }
-  catch (e) { throw new HttpsError("failed-precondition", e.message); }
-});
+// (Se retiraron Shopify, Siigo y los recordatorios de carritos abandonados: eran de Casa Dorada)
 
 exports.createTeamUser = onCall({ region: REGION, invoker: "public" }, async req => {
   const me = await requireMember(req);
@@ -898,51 +862,4 @@ exports.setTeamPassword = onCall({ region: REGION, invoker: "public" }, async re
   if (!u.exists) throw new HttpsError("not-found", "Esa persona no está en el equipo.");
   await admin.auth().updateUser(uid, { password: String(password) });
   return { ok: true };
-});
-
-// ======================= Limpieza única de Casa Dorada (TEMPORAL: se quita después de usarla) =======================
-// Solo la administradora. El servidor calcula quién es de Casa Dorada con la misma regla de la revisión
-// (CRM/ENTREGAS/revision-borrado-casa-dorada.csv) y solo borra si el resultado es EXACTAMENTE esa lista:
-// recibe la huella (sha256) de los ID revisados y la compara. Así no viajan teléfonos ni listas.
-// { huellaBorrar, huellaLimpiar, probar }. Con probar: true cuenta y devuelve las huellas sin borrar.
-exports.purgaCasaDorada = onCall({ region: REGION, invoker: "public", timeoutSeconds: 540, memory: "1GiB" }, async req => {
-  await requireAdmin(req);
-  const d = req.data || {}, probar = !!d.probar;
-  const FS = admin.firestore.FieldValue;
-  const nrm = v => String(v ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim();
-  const lleno = v => v != null && v !== "" && v !== 0;
-  const comunidad = c => !!c.dcdReplied || !!c.dcdExcel || !!c.autoPlanAt || (c.tags || []).includes("Plan pendiente") || nrm(c.segment) === "dias con dios"
-    || ["Iglesia", "Plan enviado"].some(k => c.extra && lleno(c.extra[k])) || (c.tags || []).some(t => /dias con dios/.test(nrm(t)));
-  const TIENDA = /s[aá]bana|cobij|plum[oó]n|toalla|almohad|edred|colch|hotel|shopify|carrito|cotizaci|pedido|juego de/i;
-  const tienda = c => !!((c.chosenProduct && c.chosenProduct.name) || lleno(c.totalPurchased) || lleno(c.lastPurchaseAt)
-    || TIENDA.test([c.looking, c.obs, c.nextAction, c.lastMessage].map(x => x || "").join(" ")));
-  const all = (await db.collection("contacts").get()).docs;
-  const borrar = [], limpiar = [];
-  all.forEach(s => { const c = s.data();
-    if (!comunidad(c)) borrar.push(s.id);
-    else if (tienda(c)) (String(c.name || "").trim().toLowerCase() === "casa dorada" ? borrar : limpiar).push(s.id); });
-  const huella = ids => crypto.createHash("sha256").update([...ids].sort().join("\n")).digest("hex");
-  const out = { probar, total: all.length, borrar: borrar.length, limpiar: limpiar.length, huellaBorrar: huella(borrar), huellaLimpiar: huella(limpiar), colecciones: {}, borrados: 0, limpiados: 0 };
-  for (const name of ["orders", "quotes", "products", "promos", "priceLists", "carts"]) out.colecciones[name] = (await db.collection(name).count().get()).data().count;
-  if (probar) { // los que llegaron después de la copia de seguridad (d.desde, en ms): nombre, etiquetas y origen, sin teléfono
-    const desde = Number(d.desde) || 0;
-    out.recientes = all.filter(s => borrar.includes(s.id) && (s.get("createdAt") || 0) >= desde && desde)
-      .map(s => ({ nombre: s.get("name") || "(sin nombre)", etiquetas: s.get("tags") || [], creado: new Date(s.get("createdAt") || 0).toISOString(), origen: s.get("source") || s.get("lastChannel") || "" }));
-    return out;
-  }
-  if (d.huellaBorrar !== out.huellaBorrar || d.huellaLimpiar !== out.huellaLimpiar)
-    throw new HttpsError("failed-precondition", `La lista cambió desde la revisión (hoy: ${borrar.length} a borrar, ${limpiar.length} a limpiar). No se borró nada.`);
-  for (let i = 0; i < borrar.length; i += 25) {
-    await Promise.all(borrar.slice(i, i + 25).map(id => db.recursiveDelete(db.doc("contacts/" + id))));
-    out.borrados += borrar.slice(i, i + 25).length;
-  }
-  for (const name of Object.keys(out.colecciones)) if (out.colecciones[name]) await db.recursiveDelete(db.collection(name));
-  for (const id of limpiar) {
-    const ref = db.doc("contacts/" + id), c = (await ref.get()).data() || {};
-    const patch = { chosenProduct: FS.delete(), looking: FS.delete(), lastPurchaseAt: FS.delete(), totalPurchased: FS.delete(), ai: FS.delete() };
-    if (/carrito|shopify/i.test(c.nextAction || "")) Object.assign(patch, { nextAction: FS.delete(), nextDate: FS.delete() });
-    await ref.update(patch); out.limpiados++;
-  }
-  console.log("purga casa dorada", JSON.stringify(out));
-  return out;
 });

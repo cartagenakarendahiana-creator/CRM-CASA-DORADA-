@@ -78,13 +78,6 @@
           }
         },
         {
-          "source": "/api/shopify",
-          "function": {
-            "functionId": "shopifyWebhook",
-            "region": "us-east1"
-          }
-        },
-        {
           "source": "/api/media",
           "function": {
             "functionId": "media",
@@ -167,13 +160,6 @@
           "source": "/api/form",
           "function": {
             "functionId": "forms",
-            "region": "us-east1"
-          }
-        },
-        {
-          "source": "/api/shopify",
-          "function": {
-            "functionId": "shopifyWebhook",
             "region": "us-east1"
           }
         },
