@@ -235,7 +235,7 @@ if (!fb.configured) {
 const APP_NAME = "Días con Dios";
 function renderLogin(err) {
   root.innerHTML = `<div class="login"><form class="card" id="lf">
-    ${dcdMode() ? `<div class="brand login-brand dcd-word"><img src="logo-dcd-texto.png" alt="Días con Dios"></div>` : `<div class="brand login-brand"><img class="brand-logo" src="logo-hc.svg" alt=""><div><b>${APP_NAME}</b><small>CRM · ${esc(EMPRESA)}</small></div></div>`}
+    ${dcdMode() ? `<div class="brand login-brand dcd-word"><img src="logo-dcd-texto.png" alt="Días con Dios"></div>` : `<div class="brand login-brand"><img class="brand-logo" src="logo-dcd.png" alt=""><div><b>${APP_NAME}</b><small>CRM · ${esc(EMPRESA)}</small></div></div>`}
     <div><label class="lb" for="le">Correo</label><input class="in" id="le" type="email" autocomplete="username" required></div>
     <div><label class="lb" for="lp">Contraseña</label><input class="in" id="lp" type="password" autocomplete="current-password" required></div>
     <p id="lerr" style="margin:0;color:var(--red)">${esc(err || "")}</p>
@@ -274,7 +274,7 @@ const SALES_PAGES = new Set(["pedidos", "cotizaciones", "cartera", "carritos", "
 const isDcdContact = c => (c.tags || []).some(t => /dias con dios/.test(norm(t))) || /dias con dios/.test(norm((pipeOf(c) || {}).name));
 const DCD_COLOR = "#8a6a35"; // igual que en functions/canales.js
 const dcdCfg = () => (S.ai || {}).dcd || {};
-const brandLogo = () => dcdMode() ? dcdCfg().logo || "logo-dcd.png" : "logo-hc.svg";
+const brandLogo = () => dcdMode() ? dcdCfg().logo || "logo-dcd.png" : "logo-dcd.png";
 const brandName = () => dcdMode() ? "Días con Dios" : APP_NAME;
 const brandSub = () => dcdMode() ? "CRM" : EMPRESA;
 // En modo Días con Dios, Conversaciones solo muestra la comunidad (y los chats nuevos desde que se activó el modo)
@@ -292,7 +292,7 @@ function applyMode() {
   if (dcdMode()) { r.dataset.mode = "dcd"; r.style.setProperty("--dcd", /^#[0-9a-f]{6}$/i.test(dcdCfg().color || "") ? dcdCfg().color : DCD_COLOR); }
   else { delete r.dataset.mode; r.style.removeProperty("--dcd"); }
   // ícono de la pestaña y del celular según el modo
-  const ico = dcdMode() ? "logo-dcd-512.png" : "icon-512.png?v=2", apple = dcdMode() ? "logo-dcd-180.png" : "apple-touch-icon.png?v=2";
+  const ico = dcdMode() ? "logo-dcd-512.png" : "logo-dcd-512.png", apple = dcdMode() ? "logo-dcd-180.png" : "logo-dcd-180.png";
   document.querySelectorAll('link[rel~="icon"]').forEach(l => { if (!l.href.endsWith(ico)) { l.href = ico; l.type = "image/png"; } });
   document.querySelectorAll('link[rel="apple-touch-icon"]').forEach(l => { if (!l.href.endsWith(apple)) l.href = apple; });
 }
@@ -1903,7 +1903,8 @@ function chatHtml(list) {
   }
   return out;
 }
-const avColor = s => { let h = 0; for (const ch of String(s || "")) h = (h * 31 + ch.charCodeAt(0)) % 360; return `--av:hsl(${h} 45% 52%)`; };
+const AV_TONOS = ["#a8834a", "#8c6b3f", "#6f7d5c", "#9a6a55", "#5f6f7a", "#7b6a8f", "#b0905a", "#4f6b62"]; // dorados y tonos tierra, como el logo
+const avColor = s => { let h = 0; for (const ch of String(s || "")) h = (h * 31 + ch.charCodeAt(0)) % 997; return `--av:${AV_TONOS[h % AV_TONOS.length]}`; };
 async function editLooking(c) {
   const v = await promptText("Qué busca " + contactName(c), c.looking || "", "Ej: acompañamiento en la lectura");
   if (v === null) return;

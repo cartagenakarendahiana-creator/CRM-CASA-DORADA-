@@ -7,7 +7,7 @@ self.addEventListener("push", e => {
   try { d = e.data ? e.data.json() : {}; } catch { d = { body: e.data ? e.data.text() : "" }; }
   e.waitUntil(self.registration.showNotification(d.title || "Días con Dios", {
     body: d.body || "Tienes un mensaje nuevo", tag: d.tag || undefined, renotify: !!d.tag,
-    icon: d.icon || "/icon-512.png", badge: d.icon || "/icon-512.png", timestamp: d.ts || Date.now(), data: { url: d.url || "/#conv" },
+    icon: d.icon || "/logo-dcd-512.png", badge: d.icon || "/logo-dcd-180.png", timestamp: d.ts || Date.now(), data: { url: d.url || "/#conv" },
   }));
 });
 
