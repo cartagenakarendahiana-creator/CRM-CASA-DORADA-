@@ -1549,3 +1549,4 @@ h2.sec-t+.chgrid,.wapanel+h2.sec-t{margin-top:26px}
 :root[data-mode="dcd"] .emb-filters .kchips{flex:1 1 auto;width:auto}
 :root[data-mode="dcd"] .emb-filters .emb-owner{width:auto;min-height:30px;font-size:12.8px}
 :root[data-mode="dcd"] .emb-filters .emb-sum{margin-left:auto}
+:root[data-mode="dcd"] .emb-filters .kchips{flex:1 1 0;min-width:280px;width:auto!important;max-width:none}
