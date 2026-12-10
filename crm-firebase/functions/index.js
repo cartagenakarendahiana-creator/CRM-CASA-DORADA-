@@ -899,3 +899,52 @@ exports.setTeamPassword = onCall({ region: REGION, invoker: "public" }, async re
   await admin.auth().updateUser(uid, { password: String(password) });
   return { ok: true };
 });
+
+// ======================= Limpieza única de Casa Dorada (TEMPORAL: se quita después de usarla) =======================
+// Solo la administradora. { borrar, limpiar, forzar, probar }. Con probar: true cuenta sin borrar. Sin "probar", borra:
+// - los contactos de la lista BORRAR (con sus conversaciones), salvo los que hoy ya son de la comunidad;
+// - pedidos, cotizaciones, productos, promociones, listas de precios y carritos;
+// - en los contactos de LIMPIAR (comunidad con datos de la tienda): producto elegido, "qué busca", compras,
+//   análisis de ventas y seguimientos de carritos de Shopify.
+// Se puede volver a ejecutar: lo que ya se borró se salta.
+exports.purgaCasaDorada = onCall({ region: REGION, invoker: "public", timeoutSeconds: 540, memory: "1GiB" }, async req => {
+  await requireAdmin(req);
+  const d = req.data || {}, probar = !!d.probar;
+  // Las listas llegan desde el navegador de la administradora (no se guardan en el código: los ID llevan números de teléfono)
+  const lista = v => (Array.isArray(v) ? v : []).filter(x => typeof x === "string" && /^[A-Za-z0-9_-]{1,80}$/.test(x)).slice(0, 3000);
+  const BORRAR = lista(d.borrar), LIMPIAR = lista(d.limpiar), FORZAR = lista(d.forzar);
+  if (!BORRAR.length) throw new HttpsError("invalid-argument", "Falta la lista de contactos a borrar.");
+  const FS = admin.firestore.FieldValue;
+  const esComunidad = c => (c.tags || []).some(t => /d[ií]as con dios/i.test(t)) || !!c.dcdExcel || !!c.autoPlanAt;
+  const out = { probar, contactos: { lista: BORRAR.length, existen: 0, borrados: 0, salvados: [], mensajes: 0 }, colecciones: {}, limpiados: 0 };
+  // Contactos de Casa Dorada
+  for (let i = 0; i < BORRAR.length; i += 20) {
+    await Promise.all(BORRAR.slice(i, i + 20).map(async id => {
+      const ref = db.doc("contacts/" + id), snap = await ref.get();
+      if (!snap.exists) return;
+      out.contactos.existen++;
+      const c = snap.data();
+      if (esComunidad(c) && !FORZAR.includes(id)) { out.contactos.salvados.push(c.name || id); return; }
+      if (probar) { out.contactos.mensajes += (await ref.collection("messages").count().get()).data().count; return; }
+      await db.recursiveDelete(ref);
+      out.contactos.borrados++;
+    }));
+  }
+  // Colecciones de la tienda
+  for (const name of ["orders", "quotes", "products", "promos", "priceLists", "carts"]) {
+    const col = db.collection(name);
+    out.colecciones[name] = (await col.count().get()).data().count;
+    if (!probar && out.colecciones[name]) await db.recursiveDelete(col);
+  }
+  // Comunidad con datos de la tienda
+  for (const id of LIMPIAR) {
+    const ref = db.doc("contacts/" + id), snap = await ref.get();
+    if (!snap.exists) continue;
+    const c = snap.data(), patch = { chosenProduct: FS.delete(), looking: FS.delete(), lastPurchaseAt: FS.delete(), totalPurchased: FS.delete(), ai: FS.delete() };
+    if (/carrito|shopify/i.test(c.nextAction || "")) Object.assign(patch, { nextAction: FS.delete(), nextDate: FS.delete() });
+    if (!probar) await ref.update(patch);
+    out.limpiados++;
+  }
+  console.log("purga casa dorada", JSON.stringify(out));
+  return out;
+});
