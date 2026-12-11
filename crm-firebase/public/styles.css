@@ -1945,3 +1945,6 @@ h2.sec-t+.chgrid,.wapanel+h2.sec-t{margin-top:26px}
 :root[data-mode="dcd"] .in-fn i b{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#e6c587,#a98443)}
 :root[data-mode="dcd"] .in-fn em{font-style:normal;text-align:right;font-weight:700}
 :root[data-mode="dcd"] .in-empty{color:#8b8b92;font-size:13px;margin:8px 0}
+:root[data-mode="dcd"] .nav .subnav button.on{background:rgba(255,255,255,.07)!important;color:#e6c587!important;box-shadow:none!important;font-weight:600}
+:root[data-mode="dcd"] .nav .subnav button.on .count{background:#26262a;color:#e6c587}
+:root[data-mode="dcd"] .page-head h1,:root[data-mode="dcd"] .hoy-head h1,:root[data-mode="dcd"] .emb-head h1{font-family:inherit!important;font-weight:700!important;font-size:26px!important;letter-spacing:-.02em!important;color:#0e0e0e}
