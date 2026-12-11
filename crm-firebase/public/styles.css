@@ -1616,7 +1616,7 @@ h2.sec-t+.chgrid,.wapanel+h2.sec-t{margin-top:26px}
 :root[data-mode="dcd"] .prod-fields{display:grid;gap:10px;align-content:start}
 :root[data-mode="dcd"] .bill-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin:0 0 14px}
 :root[data-mode="dcd"] .bill-tile{border:1px solid var(--line);border-radius:14px;padding:14px 16px;background:var(--card,#fff);display:flex;flex-direction:column;gap:3px}
-:root[data-mode="dcd"] .bill-tile small{color:var(--muted);font-size:12px;text-transform:capitalize}
+:root[data-mode="dcd"] .bill-tile small{color:var(--muted);font-size:12px}
 :root[data-mode="dcd"] .bill-tile b{font-size:22px;letter-spacing:-.01em}
 :root[data-mode="dcd"] .bill-tile span{color:var(--muted);font-size:12px}
 :root[data-mode="dcd"] .bill-tile.in b{color:#2e7d32}
