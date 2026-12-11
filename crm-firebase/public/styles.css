@@ -1855,3 +1855,14 @@ h2.sec-t+.chgrid,.wapanel+h2.sec-t{margin-top:26px}
 :root[data-mode="dcd"] .bar-t i{background:linear-gradient(90deg,#cfae72,#a8843f)}
 :root[data-mode="dcd"] .bkpi.net{background:#0e0e0e;border-color:#0e0e0e}
 :root[data-mode="dcd"] .metric-tabs button,:root[data-mode="dcd"] .segctl button{color:#6e6e76}
+:root[data-mode="dcd"] .hrow.on{background:#f3f3f5;border-color:#e2e2e6;box-shadow:inset 2px 0 0 var(--dcd-gold)}
+:root[data-mode="dcd"] .hrow:hover:not(.on){background:#f8f8f9}
+:root[data-mode="dcd"] .tag{border:0;font-weight:600}
+:root[data-mode="dcd"] .tag.k-blue,:root[data-mode="dcd"] .tag.k-gray{background:#f0f0f2;color:#3b3b42}
+:root[data-mode="dcd"] .tag.k-green{background:#e9f5ec;color:#1f6b35}
+:root[data-mode="dcd"] .tag.k-orange{background:#fdf0e3;color:#9a4f12}
+:root[data-mode="dcd"] .tag.k-purple{background:#f1ecfa;color:#5b3e98}
+:root[data-mode="dcd"] .tag.k-red{background:#fcebea;color:#a1271f}
+:root[data-mode="dcd"] .tag.k-gold,:root[data-mode="dcd"] .tag.k-yellow{background:#f6efe1;color:#7d5f25}
+:root[data-mode="dcd"] .ch-tabs button{border-color:#e2e2e6;color:#55555c;background:#fff}
+:root[data-mode="dcd"] .ch-tabs button.on{background:#121214;border-color:#121214;color:#f1d9a8}
