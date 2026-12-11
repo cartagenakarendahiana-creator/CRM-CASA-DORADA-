@@ -443,16 +443,16 @@ function route() {
 const go = (v, id) => { location.hash = v + (id ? "/" + id : ""); };
 
 // ======================= Estructura =======================
-const navClosed = g => { try { return localStorage.getItem("crm-nav-" + g) === "1"; } catch { return false; } };
+// "Ajustes" arranca cerrado (se usa poco) salvo que estés en una de sus páginas; los demás, abiertos
+const navClosed = g => { const grp = NAV.find(x => x[0] === g); if (grp && grp[1].some(([k]) => navOn(k))) return false; try { const v = localStorage.getItem("crm-nav-" + g); return v === null ? g === "Ajustes" : v === "1"; } catch { return false; } };
 // Páginas que viven dentro de otra sección del menú
-const NAV_ALIAS = { canales: "integraciones", conectores: "integraciones", apps: "integraciones" };
+const NAV_ALIAS = { canales: "integraciones", conectores: "integraciones", apps: "integraciones", formularios: "integraciones", captacion: "integraciones" };
 const navOn = k => S.view === k || NAV_ALIAS[S.view] === k;
 const NAV = [
-  [null, [["hoy", "Hoy"], ["conv", "Conversaciones"], ["embudo", "Embudo"], ["contactos", "Contactos"]]],
-  ["Comunidad", [["agenda", "Agenda"]]],
-  ["Crecimiento", [["campanas", "Campañas"], ["segmentos", "Segmentos"], ["formularios", "Formularios"], ["captacion", "Comentarios y web"], ["plantillas", "Plantillas"]]],
-  ["Análisis", [["calificaciones", "Calificaciones"]]],
-  ["Configuración", [["equipo", "Equipo"], ["integraciones", "Integraciones"], ["automatizaciones", "Automatizaciones"], ["importar", "Importar Excel"], ["exportar", "Exportar Excel"], ["asesora", "Configuración"]]],
+  // Menú de Días con Dios: arriba lo del día a día; Formularios y Comentarios y web siguen existiendo pero no se muestran (no se usan)
+  [null, [["hoy", "Hoy"], ["conv", "Conversaciones"], ["embudo", "Embudo"], ["contactos", "Contactos"], ["agenda", "Agenda"]]],
+  ["Comunidad", [["campanas", "Campañas"], ["segmentos", "Segmentos"], ["plantillas", "Plantillas"]]],
+  ["Ajustes", [["asesora", "Asistente virtual"], ["calificaciones", "Calidad del asistente"], ["automatizaciones", "Automatizaciones"], ["equipo", "Equipo"], ["integraciones", "Integraciones"], ["importar", "Importar Excel"], ["exportar", "Exportar Excel"]]],
 ];
 function renderShell() {
   if (!S.me) return;
@@ -990,20 +990,15 @@ function viewIntegraciones(el) {
   const ai = S.ai || {}, autos = (S.automations || []).filter(a => a.on).length, forms = (S.forms || []).filter(f => f.on !== false).length;
   const groups = [
     ["Canales de mensajería", "Todos llegan a una sola bandeja de Conversaciones.", ["whatsapp", "instagram", "messenger", "telegram", "web"].map(chTile)],
-    ["Inteligencia artificial", "Atención automática las 24 horas.", [{ href: "#asesora", name: "Asesora virtual", icon: "asesora", color: "#7c4dff", desc: `${ai.name || "Sofía"} · ${({ haiku: "Haiku 5.5", sonnet: "Sonnet 5.5", opus: "Opus 5.5" })[ai.model || "haiku"]} · ${(S.knowledge || []).length} ${(S.knowledge || []).length === 1 ? "artículo" : "artículos"} de conocimiento`, state: ai.enabled ? "on" : "" },
+    ["Inteligencia artificial", "Atención automática las 24 horas.", [{ href: "#asesora", name: "Asistente virtual", icon: "asesora", color: "#8a6a35", desc: `${ai.name || "Sofía"} · ${({ haiku: "Haiku 5.5", sonnet: "Sonnet 5.5", opus: "Opus 5.5" })[ai.model || "haiku"]} · ${(S.knowledge || []).length} ${(S.knowledge || []).length === 1 ? "artículo" : "artículos"} de conocimiento`, state: ai.enabled ? "on" : "" },
       { href: "#apps", id: "app-elevenlabs", name: "ElevenLabs", svg: APP_ICONS.elevenlabs, color: APP_COLORS.elevenlabs, desc: (S.voz || {}).on ? "Voz: " + (((S.voz.voices || []).find(x => x.id === S.voz.voiceId) || {}).name || "elegida") : "Voz natural para tu agente", state: (S.voz || {}).on ? "on" : "" }]],
-    ["Captura y automatización", "Consigue clientes y ahorra trabajo repetitivo.", [
-      { href: "#formularios", name: "Formularios", icon: "formularios", color: "#0ea5a4", desc: forms ? `${forms} ${forms === 1 ? "formulario activo" : "formularios activos"}` : "Para tu web, Instagram o un QR", state: forms ? "on" : "" },
-      { href: "#automatizaciones", name: "Automatizaciones", icon: "automatizaciones", color: "#f59e0b", desc: autos ? `${autos} ${autos === 1 ? "regla activa" : "reglas activas"}` : "Cuando pasa algo, el CRM actúa", state: autos ? "on" : "" },
-      { href: "#campanas", name: "Campañas", icon: "campanas", color: "#ef4444", desc: (S.campaigns || []).length ? `${(S.campaigns || []).length} ${(S.campaigns || []).length === 1 ? "campaña" : "campañas"} · mensajes por segmento` : "Mensajes a un grupo de clientes", state: (S.campaigns || []).length ? "on" : "" }]],
-    ["Conectores", "Une el CRM con otras herramientas.", [
-      { href: "#conectores", name: "Webhooks", icon: "integraciones", color: "#334155", desc: "Avisa a otras herramientas o a Google Sheets", state: "" },
-      { href: "#conectores", name: "API", icon: "integraciones", color: "#1f3a5f", desc: "Crea contactos desde otros sistemas", state: "" },
-      { href: "#conectores", name: "Zapier · Make · n8n", icon: "integraciones", color: "#ff4f00", desc: "Más de 5.000 apps mediante webhooks", state: "" }]],
+    ["Automatización", "Ahorra trabajo repetitivo.", [
+      { href: "#automatizaciones", name: "Automatizaciones", icon: "automatizaciones", color: "#a8834a", desc: autos ? `${autos} ${autos === 1 ? "regla activa" : "reglas activas"}` : "Cuando pasa algo, el CRM actúa", state: autos ? "on" : "" },
+      { href: "#campanas", name: "Campañas", icon: "campanas", color: "#6f5a3a", desc: (S.campaigns || []).length ? `${(S.campaigns || []).length} ${(S.campaigns || []).length === 1 ? "campaña" : "campañas"} · mensajes por segmento` : "Mensajes a un grupo de personas", state: (S.campaigns || []).length ? "on" : "" }]],
   ];
   const total = groups.reduce((n, g) => n + g[2].length, 0), conn = groups.reduce((n, g) => n + g[2].filter(t => t.state === "on").length, 0);
   el.innerHTML = `<div class="page">
-    <div class="page-head"><div><h1>Integraciones</h1><span class="sub">Canales, inteligencia artificial, automatización y conectores, en un solo lugar.</span></div>
+    <div class="page-head"><div><h1>Integraciones</h1><span class="sub">Canales de mensajes, asistente virtual y automatizaciones, en un solo lugar.</span></div>
       <span class="spacer"></span><div class="hub-sum"><b>${conn}</b> de ${total} activas</div></div>
     ${groups.map(([t, d, tiles]) => `<section class="hub-g"><div class="hub-gh"><h2>${t}</h2><span>${d}</span></div><div class="itiles">${tiles.filter(x => !(dcdMode() && /^app-(shopify|mastershop|siigo)$/.test(x.id || ""))).map(tile).join("")}</div></section>`).join("")}
     ${adm ? "" : '<p class="muted" style="font-size:12.5px">Solo la administradora puede cambiar las integraciones.</p>'}</div>`;
@@ -1605,7 +1600,7 @@ function viewAsesora(el) {
   } else if (tab === "voz") {
     body = `<div class="card cfg-card"><h2>Voz de la tienda</h2><p class="muted cfg-sub">La voz con la que habla tu agente.</p>${(S.voz || {}).on ? vozBlock(false) : `<p>ElevenLabs todavía no está conectado.</p><a class="btn primary" href="#apps" data-anchor="app-elevenlabs">Conectarlo en Integraciones</a>`}</div>`;
   }
-  el.innerHTML = `<div class="page" style="max-width:1150px"><div class="page-head"><h1>Configuración</h1><span class="spacer"></span><span class="pill ${a.enabled ? "green" : ""}">${esc(a.name || "Sofía")}: ${a.enabled ? "activa" : "apagada"}</span></div>
+  el.innerHTML = `<div class="page" style="max-width:1150px"><div class="page-head"><h1>Asistente virtual</h1><span class="spacer"></span><span class="pill ${a.enabled ? "green" : ""}">${esc(a.name || "Sofía")}: ${a.enabled ? "activa" : "apagada"}</span></div>
     <div class="cfg-tabs" role="tablist">${TABS.map(([k, t]) => `<button role="tab" class="${k === tab ? "on" : ""}" data-tab="${k}">${t}</button>`).join("")}</div>
     <p class="muted" style="margin:12px 0 16px">Gestiona tus conexiones en <a href="#integraciones">Integraciones</a>.</p>${body}</div>`;
   $$("[data-tab]", el).forEach(b => b.onclick = () => { S.cfgTab = b.dataset.tab; S.payEdit = null; renderShell(); });
@@ -3301,7 +3296,7 @@ function viewCalificaciones(el) {
       <td class="num tabnum"><b>${l.length ? Math.round(bad / l.length * 100) + "%" : "—"}</b> <small class="muted">(${bad} 👎 · ${good} 👍)</small></td></tr>`; };
   const last30 = rs.filter(r => r.v === -1 && r.at > Date.now() - 30 * DAY);
   const why = Object.entries(RATE_REASONS).map(([k, t]) => ({ k: t, v: last30.filter(r => (r.reason || "otro") === k).length })).filter(x => x.v).sort((a, b) => b.v - a.v);
-  el.innerHTML = `<div class="page" style="max-width:1000px"><div class="page-head"><div><h1>Calificaciones de ${esc(aiName())}</h1><span class="sub">Lo que el equipo marcó con 👍 o 👎 en los chats. Califica cada respuesta de ${esc(aiName())} debajo del mensaje: con los 👎 y lo que debió responder, ${esc(aiName())} aprende y no repite el error.</span></div></div>
+  el.innerHTML = `<div class="page" style="max-width:1000px"><div class="page-head"><div><h1>Calidad del asistente</h1><span class="sub">Lo que el equipo marcó con 👍 o 👎 en los chats. Califica cada respuesta de ${esc(aiName())} debajo del mensaje: con los 👎 y lo que debió responder, ${esc(aiName())} aprende y no repite el error.</span></div></div>
     <section class="mcard"><h3>Por semana</h3><div class="table-wrap"><table class="t"><thead><tr><th>Semana</th><th class="num">Respuestas</th><th class="num">Calificadas</th><th class="num">👎 de las calificadas</th></tr></thead><tbody>${weeks.map(row).join("")}</tbody></table></div>
       <p class="muted" style="font-size:12.5px">Una respuesta cuenta como mala si alguien del equipo le puso 👎. El número que tiene que bajar es el de la última columna.</p></section>
     <div class="mgrid"><section class="mcard"><h3>Qué sale mal <small class="muted">30 días</small></h3>${why.length ? hbars(why, v => String(v)) : '<p class="muted">Aún no hay respuestas marcadas con 👎.</p>'}</section>

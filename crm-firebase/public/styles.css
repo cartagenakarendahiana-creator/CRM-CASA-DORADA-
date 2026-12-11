@@ -1551,3 +1551,35 @@ h2.sec-t+.chgrid,.wapanel+h2.sec-t{margin-top:26px}
 :root[data-mode="dcd"] .emb-filters .emb-sum{margin-left:auto}
 :root[data-mode="dcd"] .emb-filters .kchips{flex:1 1 0;min-width:280px;width:auto!important;max-width:none}
 :root[data-mode="dcd"] .emb-filters .kchips{order:5;flex:1 1 100%;min-width:0}
+
+/* ===== Detalles profesionales ===== */
+/* Pantalla de carga con el logo */
+.boot-dots{display:inline-flex;gap:7px}
+.boot-dots i{width:7px;height:7px;border-radius:50%;background:#c9a46a;opacity:.3;animation:bootdot 1.2s infinite ease-in-out}
+.boot-dots i:nth-child(2){animation-delay:.15s}.boot-dots i:nth-child(3){animation-delay:.3s}
+@keyframes bootdot{0%,80%,100%{opacity:.25;transform:translateY(0)}40%{opacity:1;transform:translateY(-3px)}}
+@media (prefers-reduced-motion: reduce){.boot-dots i{animation:none;opacity:.7}}
+
+/* Etiquetas de tareas en tonos de la marca, cada una distinta pero en armonía */
+:root[data-mode="dcd"] .k-blue,:root[data-mode="dcd"] .tag.k-blue{background:#f5ecdc;color:#7a5c2c}
+:root[data-mode="dcd"] .k-green{background:#e9f0e3;color:#4f6b3a}
+:root[data-mode="dcd"] .k-orange{background:#f8e9df;color:#9a5a36}
+:root[data-mode="dcd"] .k-purple{background:#f1eaf3;color:#6e4f7a}
+:root[data-mode="dcd"] .k-red{background:#f6e3e1;color:#9b3f37}
+:root[data-mode="dcd"] .k-gray{background:#f1ede6;color:#6f675b}
+:root[data-mode="dcd"] .tag{font-weight:600;font-size:11.5px;letter-spacing:.01em;border-radius:6px;padding:2px 7px}
+:root[data-mode="dcd"] .pill.blue{background:#f5ecdc;color:#7a5c2c}
+@media (prefers-color-scheme: dark){
+  :root[data-mode="dcd"] .k-blue,:root[data-mode="dcd"] .tag.k-blue,:root[data-mode="dcd"] .pill.blue{background:#33291a;color:#e0bd83}
+  :root[data-mode="dcd"] .k-green{background:#1f2a1a;color:#a9c48f}
+  :root[data-mode="dcd"] .k-orange{background:#33231a;color:#e2a27c}
+  :root[data-mode="dcd"] .k-purple{background:#2a2130;color:#c7a9d6}
+  :root[data-mode="dcd"] .k-red{background:#341d1b;color:#e39a92}
+  :root[data-mode="dcd"] .k-gray{background:#26231f;color:#b3aa9b}
+}
+
+/* Transiciones suaves y foco visible al usar el teclado */
+:root[data-mode="dcd"] .btn,:root[data-mode="dcd"] .kchips button,:root[data-mode="dcd"] .conv,:root[data-mode="dcd"] .itile{transition:background .15s,border-color .15s,box-shadow .15s,color .15s}
+:root[data-mode="dcd"] :focus-visible{outline:2px solid #c9a46a;outline-offset:2px}
+/* Integraciones: íconos de funciones en tonos de la marca */
+:root[data-mode="dcd"] .itile-ic{box-shadow:inset 0 0 0 1px rgba(255,255,255,.15),0 2px 6px rgba(60,45,20,.12)}
