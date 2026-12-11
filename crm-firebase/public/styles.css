@@ -1948,3 +1948,28 @@ h2.sec-t+.chgrid,.wapanel+h2.sec-t{margin-top:26px}
 :root[data-mode="dcd"] .nav .subnav button.on{background:rgba(255,255,255,.07)!important;color:#e6c587!important;box-shadow:none!important;font-weight:600}
 :root[data-mode="dcd"] .nav .subnav button.on .count{background:#26262a;color:#e6c587}
 :root[data-mode="dcd"] .page-head h1,:root[data-mode="dcd"] .hoy-head h1,:root[data-mode="dcd"] .emb-head h1{font-family:inherit!important;font-weight:700!important;font-size:26px!important;letter-spacing:-.02em!important;color:#0e0e0e}
+
+/* ===== Menú lateral que se puede ocultar (queda solo con íconos) ===== */
+:root[data-mode="dcd"] .side-top{position:relative}
+:root[data-mode="dcd"] .side-toggle{position:absolute;top:16px;right:12px;width:28px;height:28px;border-radius:9px;border:0;background:#1d1d20;color:#a2a2a9;display:grid;place-items:center;cursor:pointer;transition:background .15s,color .15s}
+:root[data-mode="dcd"] .side-toggle:hover{background:#2a2a2e;color:#fff}
+:root[data-mode="dcd"] .side-toggle .ico{width:16px;height:16px;transform:rotate(90deg)}
+@media (min-width:861px){
+  :root[data-mode="dcd"] .app.side-mini{grid-template-columns:76px 1fr}
+  :root[data-mode="dcd"] .side-mini .side{align-items:center}
+  :root[data-mode="dcd"] .side-mini .side-top{padding:16px 10px 8px;align-items:center}
+  :root[data-mode="dcd"] .side-mini .dcd-word,:root[data-mode="dcd"] .side-mini .brand{display:none}
+  :root[data-mode="dcd"] .side-mini .side-toggle{position:static;margin-bottom:6px}
+  :root[data-mode="dcd"] .side-mini .side-toggle .ico{transform:rotate(-90deg)}
+  :root[data-mode="dcd"] .side-mini .side-search{width:44px;height:40px;padding:0;justify-content:center;cursor:pointer}
+  :root[data-mode="dcd"] .side-mini .side-search input{display:none}
+  :root[data-mode="dcd"] .side-mini .nav{padding:0 10px;width:100%}
+  :root[data-mode="dcd"] .side-mini .nav h4{height:1px;margin:10px 8px;background:#26262a;overflow:hidden}
+  :root[data-mode="dcd"] .side-mini .nav h4 *{display:none}
+  :root[data-mode="dcd"] .side-mini .nav button{justify-content:center;padding:11px 0;position:relative}
+  :root[data-mode="dcd"] .side-mini .nav button > span:not(.count){display:none}
+  :root[data-mode="dcd"] .side-mini .nav button .count{position:absolute;top:3px;right:5px;min-width:16px;height:16px;font-size:10px;padding:0 4px;line-height:16px}
+  :root[data-mode="dcd"] .side-mini .nav .subnav{display:none}
+  :root[data-mode="dcd"] .side-mini .side-user{flex-direction:column;gap:6px;padding:10px 6px;margin:8px}
+  :root[data-mode="dcd"] .side-mini .side-user .who{display:none}
+}

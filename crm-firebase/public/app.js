@@ -467,6 +467,8 @@ const NAV = [
   ["Tienda", [["tienda", "Productos"], ["facturacion", "Facturación"]]],
   ["Ajustes", [["respuestas", "Respuestas rápidas"], ["asesora", "Asistente virtual"], ["calificaciones", "Calidad del asistente"], ["automatizaciones", "Automatizaciones"], ["equipo", "Equipo"], ["integraciones", "Integraciones"], ["importar", "Importar Excel"], ["exportar", "Exportar Excel"]]],
 ];
+// Menú lateral compacto (solo íconos): se recuerda en este dispositivo
+const sideMini = () => { try { return localStorage.getItem("crm-side-mini") === "1" && innerWidth > 860; } catch { return false; } };
 function renderShell() {
   if (!S.me) return;
   const keepScroll = $(".view") ? $(".view").scrollTop : 0;
@@ -475,14 +477,15 @@ function renderShell() {
   applyMode(); rescope(); scanDcdReplies(); unmixCd(); tagNewDcd(); ensureDcdPipe();
   const pend = pendingCount(), unread = S.contacts.filter(c => c.unread > 0 && inScope(c)).length;
   document.title = unread ? `(${unread}) ${brandName()}` : brandName(); // la pestaña muestra cuántos chats tienen mensajes sin leer
-  root.innerHTML = `<div class="app">
+  root.innerHTML = `<div class="app ${sideMini() ? "side-mini" : ""}">
     <aside class="side" id="side">
       <div class="side-top">
         ${dcdMode() && !dcdCfg().logo ? `<div class="brand dcd-word"><img src="logo-dcd-texto.png" alt="Días con Dios"><small>CRM</small></div>` : `<div class="brand"><img class="brand-logo" src="${esc(brandLogo())}" alt=""><div><b>${esc(brandName())}</b><small>${esc(brandSub())}</small></div></div>`}
+        <button class="side-toggle" id="sideToggle" type="button" title="${sideMini() ? "Mostrar el menú" : "Ocultar el menú"}" aria-label="${sideMini() ? "Mostrar el menú" : "Ocultar el menú"}">${icon("chev")}</button>
         <label class="side-search">${icon("buscar")}<input id="gsearch" placeholder="Buscar contacto" value="${esc(S.search)}" autocomplete="off"></label>
       </div>
       <nav class="nav">${NAV.map(([h, items]) => [h, items.filter(([k]) => canView(k))]).filter(([, items]) => items.length).map(([h, items]) => (h ? `<h4><button class="grp" data-grp="${h}" aria-expanded="${!navClosed(h)}">${h}${icon("chev")}</button></h4>` : "") + (h && navClosed(h) && !items.some(([k]) => navOn(k)) ? "" : items.map(([k, t]) =>
-        `<button data-go="${k}" class="${navOn(k) ? "on" : ""}">${icon(k)}<span>${t}</span>${k === "hoy" && pend ? `<span class="count">${pend}</span>` : ""}${k === "conv" && unread ? `<span class="count">${unread}</span>` : ""}</button>${k === "embudo" && navOn(k) ? subPipes() : ""}`).join(""))).join("")}</nav>
+        `<button data-go="${k}" class="${navOn(k) ? "on" : ""}" title="${esc(t)}">${icon(k)}<span>${t}</span>${k === "hoy" && pend ? `<span class="count">${pend}</span>` : ""}${k === "conv" && unread ? `<span class="count">${unread}</span>` : ""}</button>${k === "embudo" && navOn(k) ? subPipes() : ""}`).join(""))).join("")}</nav>
       <div class="side-user"><button class="acc-btn" id="myAcc" title="Mi cuenta: cambiar contraseña"><div class="avatar">${esc((S.me.name || "?")[0].toUpperCase())}</div>
         <div class="who"><b>${esc(S.me.name || S.user.email)}</b><small>${S.me.role === "admin" ? "Administradora" : "Asesor"}</small></div></button>
         <button class="iconbtn" id="soundBtn" title="${soundOn() ? "Sonido de mensajes nuevos: activado" : "Sonido de mensajes nuevos: desactivado"}" aria-label="Sonido de mensajes nuevos">${icon(soundOn() ? "sonido" : "mudo")}</button>
@@ -498,6 +501,8 @@ function renderShell() {
   $$("[data-go]").forEach(b => b.onclick = () => { $("#side").classList.remove("open"); S.hoyOpen = false; if (location.hash.slice(1) === b.dataset.go) renderShell(); else go(b.dataset.go); });
   if ($("#dcdGo")) $("#dcdGo").onclick = () => { S.cfgTab = "agente"; S.cfgSec = "dcd"; };
   $("#logout").onclick = () => fb.logout();
+  $("#sideToggle").onclick = () => { try { localStorage.setItem("crm-side-mini", sideMini() ? "0" : "1"); } catch { } renderShell(); };
+  if ($(".side-mini .side-search")) $(".side-mini .side-search").onclick = () => { try { localStorage.setItem("crm-side-mini", "0"); } catch { } renderShell(); setTimeout(() => $("#gsearch") && $("#gsearch").focus(), 30); };
   $("#pushBtn").onclick = () => S.pushOn ? openPushMenu() : enablePush();
   $("#soundBtn").onclick = () => { const on = !soundOn(); try { localStorage.setItem("crm-sound", on ? "1" : "0"); } catch { } if (on) { unlockAudio(); ding(); } toast(on ? "Sonará cada vez que un cliente escriba" : "Sonido de mensajes desactivado"); renderShell(); };
   if ($("#pushOnB")) $("#pushOnB").onclick = enablePush;
