@@ -1721,3 +1721,8 @@ h2.sec-t+.chgrid,.wapanel+h2.sec-t{margin-top:26px}
 :root[data-mode="dcd"] .bill-cat em{font-style:normal;font-size:11.5px;color:var(--muted)}
 
 :root[data-mode="dcd"] .wk-b i{padding:0;border:0;box-shadow:none;width:auto}
+:root[data-mode="dcd"] .bill-grid{align-items:start}
+:root[data-mode="dcd"] .bill-card{overflow:hidden;min-width:0}
+:root[data-mode="dcd"] .bill-card .t{min-width:0!important;width:100%;table-layout:auto}
+:root[data-mode="dcd"] .bill-card .t th{white-space:nowrap;font-size:11px}
+:root[data-mode="dcd"] .bill-card .t td small.d{white-space:normal;max-width:190px}
