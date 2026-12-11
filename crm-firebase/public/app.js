@@ -4185,7 +4185,51 @@ function openProducto(id) {
 const BILL_METHODS = ["Nequi", "Daviplata", "Bancolombia", "Transferencia", "Efectivo", "Tarjeta", "Otro"];
 const monthRange = ym => { const [y, mo] = ym.split("-").map(Number); const a = new Date(y, mo - 1, 1).getTime(), b = new Date(y, mo, 1).getTime(); return [a, b]; };
 const COST_CAT = { marketing: "Marketing", utility: "Utilidad", authentication: "Autenticación", service: "Servicio", authentication_international: "Autenticación int.", marketing_lite: "Marketing lite", referral_conversion: "Desde anuncio" };
-const COST_HELP = { marketing: "Campañas y plantillas de promoción o invitación", utility: "Avisos y recordatorios (plantillas de utilidad)", service: "Respuestas dentro de las 24 h: gratis", authentication: "Códigos de verificación" };
+// Colores por tipo de mensaje: tonos categóricos validados para daltonismo (orden fijo, no se reciclan)
+const CAT_COLOR = { marketing: "#257de0", utility: "#f47230", authentication: "#00b894", service: "#9a9384" };
+const moneyShort = v => v >= 1e6 ? "$" + (v / 1e6).toLocaleString("es-CO", { maximumFractionDigits: 1 }) + " M" : v >= 1e3 ? "$" + Math.round(v / 1e3).toLocaleString("es-CO") + " mil" : "$" + Math.round(v);
+// Gráfico de columnas (apiladas si hay varias series), dibujado con los datos del mes; tooltip al pasar el mouse o con el teclado
+function drawBillChart() {
+  const box = $("#bchart"), C = S.billChart; if (!box || !C) return;
+  const lg = $("#blgd"), tb = $("#btablebox");
+  if (C.loading || C.error) { box.innerHTML = `<div class="bchart-msg">${C.error ? "No se pudo consultar a Meta: " + esc(C.error) : "Consultando a Meta…"}</div>`; if (lg) lg.innerHTML = ""; if (tb) tb.innerHTML = ""; return; }
+  const W = Math.max(280, box.clientWidth), H = 230, L = 58, R = 8, T = 12, B = 26, pw = W - L - R, ph = H - T - B;
+  const sums = C.data.map(d => d.vals.reduce((s, v) => s + v, 0)), max = Math.max(...sums);
+  const isMoney = C.series[0] && C.series[0].k !== "Cobrados";
+  const step = (() => { if (!max) return 1; const raw = max / 3, p = Math.pow(10, Math.floor(Math.log10(raw))); return [1, 2, 2.5, 5, 10].map(m => m * p).find(m => m >= raw); })();
+  const top = Math.max(step * 3, step * Math.ceil(max / step)), y = v => T + ph - v / top * ph, slot = pw / C.data.length, bw = Math.max(3, Math.min(22, slot * .62));
+  const ticks = []; for (let v = 0; v <= top + 1e-9; v += step) ticks.push(v);
+  const NS = "http://www.w3.org/2000/svg", svg = document.createElementNS(NS, "svg"), el = (n, at, parent = svg) => { const e = document.createElementNS(NS, n); for (const k in at) e.setAttribute(k, at[k]); parent.appendChild(e); return e; };
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`); svg.setAttribute("width", W); svg.setAttribute("height", H); svg.setAttribute("role", "img");
+  svg.setAttribute("aria-label", `${C.series.map(s => s.k).join(", ")} por día`);
+  ticks.forEach(v => { el("line", { x1: L, x2: W - R, y1: y(v), y2: y(v), class: v ? "grid" : "base" }); const t = el("text", { x: L - 8, y: y(v) + 4, class: "ax", "text-anchor": "end" }); t.textContent = isMoney ? moneyShort(v) : Math.round(v); });
+  const xs = C.data.length > 20 ? [1, 5, 10, 15, 20, 25, C.data.length] : C.data.map(d => d.d);
+  C.data.forEach((d, i) => {
+    const cx = L + slot * i + slot / 2;
+    if (xs.includes(d.d)) { const t = el("text", { x: cx, y: H - 8, class: "ax", "text-anchor": "middle" }); t.textContent = d.d; }
+    let acc = 0; const segs = d.vals.map((v, si) => ({ v, si })).filter(s => s.v > 0);
+    segs.forEach((s, k) => { const y0 = y(acc), y1 = y(acc + s.v), last = k === segs.length - 1, gap = k ? 2 : 0; acc += s.v;
+      const h = Math.max(1, y0 - y1 - gap), x0 = cx - bw / 2, r = last ? Math.min(4, h, bw / 2) : 0, yt = y0 - gap - h;
+      el("path", { d: `M${x0},${y0 - gap} V${yt + r} Q${x0},${yt} ${x0 + r},${yt} H${x0 + bw - r} Q${x0 + bw},${yt} ${x0 + bw},${yt + r} V${y0 - gap} Z`, fill: C.series[s.si].color, class: "bar" }); });
+    const hit = el("rect", { x: L + slot * i, y: T, width: slot, height: ph, class: "hit", tabindex: d.future ? -1 : 0 });
+    hit.dataset.i = i;
+  });
+  box.replaceChildren(svg);
+  const tip = document.createElement("div"); tip.className = "btip"; tip.hidden = true; box.appendChild(tip);
+  const show = (i, ev) => { const d = C.data[i]; tip.replaceChildren();
+    const h = document.createElement("div"); h.className = "btip-h"; h.textContent = d.label; tip.appendChild(h);
+    C.series.forEach((s, si) => { const r = document.createElement("div"); r.className = "btip-r"; const k = document.createElement("i"); k.style.background = s.color;
+      const v = document.createElement("b"); v.textContent = C.fmt(d.vals[si]); const n = document.createElement("span"); n.textContent = s.k; r.append(k, v, n); tip.appendChild(r); });
+    if (C.series.length > 1) { const r = document.createElement("div"); r.className = "btip-t"; r.textContent = "Total: " + C.fmt(d.vals.reduce((x, v) => x + v, 0)); tip.appendChild(r); }
+    tip.hidden = false; const bx = box.getBoundingClientRect(), cx = L + slot * i + slot / 2;
+    tip.style.left = Math.min(Math.max(4, cx - tip.offsetWidth / 2), bx.width - tip.offsetWidth - 4) + "px"; tip.style.top = "0px";
+    $$(".hit", box).forEach(x => x.classList.toggle("on", +x.dataset.i === i)); };
+  $$(".hit", box).forEach(hb => { hb.onpointerenter = () => show(+hb.dataset.i); hb.onfocus = () => show(+hb.dataset.i); });
+  box.onpointerleave = () => { tip.hidden = true; $$(".hit.on", box).forEach(x => x.classList.remove("on")); };
+  if (lg) lg.innerHTML = C.series.length > 1 ? C.series.map(s => `<span><i style="background:${s.color}"></i>${esc(s.k)}</span>`).join("") : "";
+  if (tb) tb.innerHTML = S.billTable ? `<div style="overflow:auto;max-height:260px;margin-top:8px"><table class="t mini"><thead><tr><th>Día</th>${C.series.map(s => `<th class="r">${esc(s.k)}</th>`).join("")}</tr></thead><tbody>${C.data.filter((d, i) => sums[i]).map(d => `<tr><td>${esc(d.label)}</td>${d.vals.map(v => `<td class="r tabnum">${esc(C.fmt(v))}</td>`).join("")}</tr>`).join("") || `<tr><td colspan="${C.series.length + 1}" class="muted">Sin datos este mes.</td></tr>`}</tbody></table></div>` : "";
+}
+const COST_HELP = { marketing: "Campañas e invitaciones con plantilla. Es el tipo más caro.", utility: "Avisos y recordatorios con plantilla (confirmaciones, cambios).", service: "Tus respuestas dentro de las 24 h después de que te escriben. Gratis.", authentication: "Códigos de verificación." };
 const bpct = (a, b) => b ? Math.round(a / b * 100) : 0;
 const delta = (now, prev) => { if (!prev) return ""; const d = Math.round((now - prev) / prev * 100); return `<em class="bill-d ${d >= 0 ? "up" : "down"}">${d >= 0 ? "▲" : "▼"} ${Math.abs(d)}% vs. mes anterior</em>`; };
 const prevYm = ym => { const [y, m] = ym.split("-").map(Number); const d = new Date(y, m - 2, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; };
@@ -4215,32 +4259,54 @@ function viewFacturacion(el) {
   const cost = billCosts(ym), prevCost = billCosts(pym), okC = cost && !cost.error, costTotal = okC ? Math.round(cost.total) : null;
   const monthName = new Date(a).toLocaleDateString("es-CO", { month: "long", year: "numeric" });
   const people = new Set(paidL.map(x => x.contactId || x.contactName)).size;
-  const tiles = `<div class="bill-tiles">
-    <div class="bill-tile t-in"><small>Recibido</small><b class="tabnum">${money(paid)}</b><span>${paidL.length} pagos · ${people} ${people === 1 ? "persona" : "personas"}${paidL.length ? ` · promedio ${money(Math.round(paid / paidL.length))}` : ""}</span>${delta(paid, prevPaid)}</div>
-    <div class="bill-tile"><small>Por cobrar</small><b class="tabnum">${money(pend)}</b><span>${pendL.length} ${pendL.length === 1 ? "pago pendiente" : "pagos pendientes"}</span></div>
-    <div class="bill-tile t-out"><small>Costo de WhatsApp</small><b class="tabnum">${costTotal == null ? (cost && cost.error ? "—" : "…") : money(costTotal)}</b>
-      <span>${okC ? `${cost.mensajes - (cost.gratis || 0)} cobrados · ${cost.gratis || 0} gratis` : cost && cost.error ? "No se pudo consultar" : "Consultando a Meta…"}</span>${okC && prevCost && !prevCost.error ? delta(cost.total, prevCost.total) : ""}</div>
-    <div class="bill-tile net"><small>Balance del mes</small><b class="tabnum">${money(Math.round(paid - (costTotal || 0)))}</b><span>recibido − WhatsApp${paid && costTotal ? ` · WhatsApp = ${costTotal / paid < .01 ? "menos del 1" : bpct(costTotal, paid)}% de lo recibido` : ""}</span></div>
+  const kpi = (cls, label, tip, value, sub, extra = "") => `<div class="kpi ${cls}"><div class="kpi-h"><span>${label}</span><i class="kpi-i" tabindex="0" data-tip="${esc(tip)}" aria-label="${esc(tip)}">i</i></div><b class="tabnum">${value}</b>${extra}<p>${sub}</p></div>`;
+  const tiles = `<div class="kpis">
+    ${kpi("t-in", "Recibido", "Suma de los pagos marcados como «Pagado» con fecha en este mes.", money(paid), paidL.length ? `${paidL.length} pagos de ${people} ${people === 1 ? "persona" : "personas"} · promedio ${money(Math.round(paid / paidL.length))} por pago` : "Aún no hay pagos registrados este mes.", delta(paid, prevPaid))}
+    ${kpi("", "Por cobrar", "Pagos registrados como «Pendiente»: personas que se comprometieron pero aún no han pagado.", money(pend), pendL.length ? `${pendL.length} ${pendL.length === 1 ? "pago pendiente" : "pagos pendientes"} · revísalos abajo` : "Nada pendiente.")}
+    ${kpi("t-out", "Costo de WhatsApp", "Lo que Meta te cobra por los mensajes de este número. Solo se cobran las plantillas (campañas, avisos); responder dentro de las 24 h es gratis.", costTotal == null ? (cost && cost.error ? "—" : "…") : money(costTotal),
+      okC ? `${cost.mensajes - (cost.gratis || 0)} mensajes cobrados · ${cost.gratis || 0} gratis` : cost && cost.error ? "No se pudo consultar a Meta." : "Consultando a Meta…", okC && prevCost && !prevCost.error ? delta(cost.total, prevCost.total) : "")}
+    ${kpi("net", "Balance", "Recibido menos lo que cobró WhatsApp. No incluye otros gastos.", money(Math.round(paid - (costTotal || 0))), paid && costTotal ? `WhatsApp fue ${costTotal / paid < .01 ? "menos del 1" : bpct(costTotal, paid)}% de lo recibido` : "Recibido − WhatsApp")}
   </div>`;
-  // Resumen
-  const weeks = [1, 2, 3, 4, 5].map(w => { const from = new Date(a); from.setDate(1 + (w - 1) * 7); const to = new Date(a); to.setDate(Math.min(w * 7, new Date(b - 1).getDate())); return { w, from, to }; }).filter(x => x.from.getTime() < b);
-  const weekRows = weeks.map(({ w, from, to }) => {
-    const inc = total(paidL.filter(x => { const d = new Date(x.fecha).getDate(); return d >= from.getDate() && d <= to.getDate(); }));
-    const cst = okC ? cost.dias.filter(d => { const n = Number(d.dia.slice(8)); return n >= from.getDate() && n <= to.getDate(); }).reduce((s, d) => s + d.costo, 0) : 0;
-    return { lbl: `${from.getDate()}–${to.getDate()} ${from.toLocaleDateString("es-CO", { month: "short" })}`, inc, cst };
-  });
-  const wMax = Math.max(1, ...weekRows.map(r => Math.max(r.inc, r.cst)));
   const cats = okC ? Object.entries(cost.porTipo || {}).sort((x, y) => y[1].costo - x[1].costo) : [];
-  const resumen = `<div class="bill-grid">
-    <div class="card bill-card"><h3>Ingresos por concepto</h3>${barRows(groupSum(paidL, x => x.concepto || payProduct(x)), paid)}</div>
-    <div class="card bill-card"><h3>Por método de pago</h3>${barRows(groupSum(paidL, x => x.metodo), paid)}</div>
-    <div class="card bill-card"><h3>Semana a semana</h3><div class="wk-legend"><span class="wi">Recibido</span><span class="wo">WhatsApp</span></div>
-      ${weekRows.map(r => `<div class="wk-r"><span class="wk-l">${r.lbl}</span><div class="wk-b"><i class="wi" style="width:${bpct(r.inc, wMax)}%"></i><i class="wo" style="width:${bpct(r.cst, wMax)}%"></i></div><span class="tabnum wk-v">${money(r.inc)}<small>${okC ? money(Math.round(r.cst)) : "…"}</small></span></div>`).join("")}</div>
-    <div class="card bill-card"><h3>Lo que cobró WhatsApp</h3>${okC ? (cats.length ? `<table class="t mini"><thead><tr><th>Tipo</th><th class="r">Mensajes</th><th class="r">Gratis</th><th class="r">Costo</th><th class="r">c/u</th></tr></thead><tbody>
-      ${cats.map(([k, v]) => `<tr><td><b>${esc(COST_CAT[k] || k)}</b><small class="muted d">${esc(COST_HELP[k] || "")}</small></td><td class="r tabnum">${v.mensajes}</td><td class="r tabnum">${v.gratis || 0}</td><td class="r tabnum"><b>${money(Math.round(v.costo))}</b></td><td class="r tabnum muted">${v.mensajes - (v.gratis || 0) ? money(Math.round(v.costo / (v.mensajes - (v.gratis || 0)))) : "—"}</td></tr>`).join("")}</tbody></table>` : '<p class="muted bar-empty">Sin mensajes cobrados.</p>') : `<p class="muted bar-empty">${cost && cost.error ? esc(cost.error) : "Consultando a Meta…"}</p>`}</div>
-    <div class="card bill-card"><h3>Quiénes aportaron más</h3>${barRows(groupSum(paidL, x => x.contactName).slice(0, 6), paid)}</div>
-    <div class="card bill-card"><h3>Pendientes por cobrar</h3>${pendL.length ? `<table class="t mini"><tbody>${pendL.map(x => `<tr data-pay="${x.id}" style="cursor:pointer"><td><b>${esc(x.contactName || "—")}</b><small class="muted d">${esc(x.concepto || "")} · ${new Date(x.fecha).toLocaleDateString("es-CO", { day: "numeric", month: "short" })}</small></td><td class="r tabnum"><b>${money(x.monto)}</b></td></tr>`).join("")}</tbody></table>` : '<p class="muted bar-empty">Nada pendiente. 🙌</p>'}</div>
-  </div>`;
+  // Frases que explican el mes (lo que Meta llama "información destacada")
+  const tips = [];
+  const byConcept = groupSum(paidL, x => x.concepto || payProduct(x)), byMethod = groupSum(paidL, x => x.metodo);
+  if (paidL.length) tips.push(`Recibiste <b>${money(paid)}</b> en ${paidL.length} pagos.${byConcept[0] ? ` Lo que más entró fue <b>${esc(byConcept[0].k)}</b> (${bpct(byConcept[0].total, paid)}%).` : ""}`);
+  if (byMethod[0] && paidL.length > 1) tips.push(`El <b>${bpct(byMethod[0].total, paid)}%</b> llegó por <b>${esc(byMethod[0].k)}</b>.`);
+  if (prevPaid && paid) tips.push(`Comparado con el mes anterior (${money(prevPaid)}), recibiste <b>${paid >= prevPaid ? "más" : "menos"}</b>: ${paid >= prevPaid ? "+" : "−"}${money(Math.abs(paid - prevPaid))}.`);
+  if (pendL.length) tips.push(`Tienes <b>${money(pend)}</b> por cobrar a ${new Set(pendL.map(x => x.contactName)).size} ${pendL.length === 1 ? "persona" : "personas"}. Un recordatorio por WhatsApp suele bastar.`);
+  if (okC && cost.mensajes) { const mk = (cost.porTipo || {}).marketing; tips.push(`WhatsApp te cobró <b>${money(Math.round(cost.total))}</b>${mk && mk.costo ? `, casi todo por <b>${mk.mensajes - (mk.gratis || 0)} mensajes de marketing</b> (campañas)` : ""}. ${cost.gratis ? `<b>${cost.gratis} mensajes</b> salieron gratis porque respondiste dentro de las 24 h.` : ""}`); }
+  if (!tips.length) tips.push("Cuando registres pagos y envíes mensajes, aquí verás un resumen explicado de tu mes.");
+  const section = (title, desc, body, cls = "") => `<section class="card bsec ${cls}"><header><h3>${title}</h3>${desc ? `<p>${desc}</p>` : ""}</header>${body}</section>`;
+  const metric = S.billMetric || "ingresos";
+  const resumen = `
+    <section class="card bsec chart-card">
+      <header class="chart-h"><div><h3>Actividad día a día</h3><p>${metric === "ingresos" ? "Cuánto recibiste cada día (solo pagos marcados como pagados)." : metric === "costo" ? "Cuánto te cobró WhatsApp cada día, por tipo de mensaje." : "Cuántos mensajes contó Meta cada día: los que se cobran y los gratis."}</p></div>
+        <div class="metric-tabs" role="tablist">${[["ingresos", "Ingresos"], ["costo", "Costo de WhatsApp"], ["mensajes", "Mensajes"]].map(([k, t]) => `<button role="tab" aria-selected="${metric === k}" data-metric="${k}" class="${metric === k ? "on" : ""}">${t}</button>`).join("")}</div></header>
+      <div class="bchart" id="bchart"></div>
+      <div class="chart-foot"><div class="lgd" id="blgd"></div><button class="link" id="btable">${S.billTable ? "Ocultar tabla" : "Ver como tabla"}</button></div>
+      <div id="btablebox"></div>
+    </section>
+    <section class="card bsec insights"><header><h3>✨ Lo más importante del mes</h3></header><ul>${tips.map(t => `<li>${t}</li>`).join("")}</ul></section>
+    <div class="bill-grid">
+      ${section("¿De dónde vino el dinero?", "Ingresos pagados agrupados por concepto o producto.", barRows(byConcept, paid))}
+      ${section("¿Cómo te pagaron?", "Medio de pago de cada ingreso.", barRows(byMethod, paid))}
+      ${section("¿Cómo cobra WhatsApp?", "Meta cobra por cada plantilla que envías. Las respuestas dentro de las 24 h no cuestan.", okC ? (cats.length ? `<div class="wa-cats">${cats.map(([k, v]) => `<div class="wa-cat"><span class="key" style="background:${CAT_COLOR[k] || "#9a9384"}"></span><div><b>${esc(COST_CAT[k] || k)}</b><small>${esc(COST_HELP[k] || "")}</small></div><div class="r"><b class="tabnum">${money(Math.round(v.costo))}</b><small class="tabnum">${v.mensajes} msj${v.gratis ? ` · ${v.gratis} gratis` : ""}${v.mensajes - (v.gratis || 0) ? ` · ${money(Math.round(v.costo / (v.mensajes - (v.gratis || 0))))} c/u` : ""}</small></div></div>`).join("")}</div>` : '<p class="muted bar-empty">Sin mensajes este mes.</p>') : `<p class="muted bar-empty">${cost && cost.error ? esc(cost.error) : "Consultando a Meta…"}</p>`)}
+      ${section("Quiénes aportaron más", "Personas con más pagos este mes.", barRows(groupSum(paidL, x => x.contactName).slice(0, 6), paid))}
+      ${section("Pendientes por cobrar", "Toca uno para marcarlo como pagado.", pendL.length ? `<table class="t mini"><tbody>${pendL.map(x => `<tr data-pay="${x.id}" style="cursor:pointer"><td><b>${esc(x.contactName || "—")}</b><small class="muted d">${esc(x.concepto || "")} · ${new Date(x.fecha).toLocaleDateString("es-CO", { day: "numeric", month: "short" })}</small></td><td class="r tabnum"><b>${money(x.monto)}</b></td></tr>`).join("")}</tbody></table>` : '<p class="muted bar-empty">Nada pendiente. 🙌</p>')}
+    </div>`;
+  // Series del gráfico (una métrica a la vez: nunca dos escalas juntas)
+  const nDays = new Date(b - 1).getDate(), dayKey = d => `${ym}-${String(d).padStart(2, "0")}`;
+  const costDay = {}; if (okC) cost.dias.forEach(d => costDay[d.dia] = d);
+  const chartSeries = metric === "ingresos" ? [{ k: "Recibido", color: "#a8822f" }]
+    : metric === "costo" ? cats.filter(([, v]) => v.costo > 0).map(([k]) => ({ k: COST_CAT[k] || k, id: k, color: CAT_COLOR[k] || "#9a9384" }))
+    : [{ k: "Cobrados", id: "cob", color: "#257de0" }, { k: "Gratis", id: "gra", color: "#00b894" }];
+  const chartData = Array.from({ length: nDays }, (_, i) => { const d = i + 1, cd = costDay[dayKey(d)];
+    const vals = metric === "ingresos" ? [total(paidL.filter(x => new Date(x.fecha).getDate() === d))]
+      : metric === "costo" ? chartSeries.map(s => cd && cd.porTipo[s.id] ? cd.porTipo[s.id].costo : 0)
+      : [cd ? cd.mensajes - (cd.gratis || 0) : 0, cd ? cd.gratis || 0 : 0];
+    return { d, label: new Date(a + i * 864e5 + 432e5).toLocaleDateString("es-CO", { weekday: "short", day: "numeric", month: "short" }), vals, future: new Date(a).setDate(d) > Date.now() }; });
+  S.billChart = { series: chartSeries, data: chartData, fmt: metric === "mensajes" ? (v => `${Math.round(v)}`) : (v => money(Math.round(v))), loading: metric !== "ingresos" && !okC, error: metric !== "ingresos" && cost && cost.error };
   // Ingresos (detalle con filtros)
   const f = S.billF || {}, nq = norm(f.q || "");
   const shown = pays.filter(x => (!f.metodo || x.metodo === f.metodo) && (!f.estado || (f.estado === "pendiente") === (x.estado === "pendiente"))
@@ -4281,6 +4347,9 @@ function viewFacturacion(el) {
   $("#payNew").onclick = () => openPago(null);
   $$("[data-btab]", el).forEach(x => x.onclick = () => { S.billTab = x.dataset.btab; viewFacturacion(el); });
   $$("[data-pay]", el).forEach(r => r.onclick = () => openPago(r.dataset.pay));
+  $$("[data-metric]", el).forEach(x => x.onclick = () => { S.billMetric = x.dataset.metric; viewFacturacion(el); });
+  if ($("#bchart")) { drawBillChart(); if ($("#btable")) $("#btable").onclick = () => { S.billTable = !S.billTable; viewFacturacion(el); };
+    if (!S.billRO) { S.billRO = new ResizeObserver(() => { if ($("#bchart")) drawBillChart(); }); } S.billRO.disconnect(); S.billRO.observe($("#bchart")); }
   if ($("#bfq")) { $("#bfq").oninput = e => { S.billF = { ...f, q: e.target.value }; const pos = e.target.selectionStart; viewFacturacion(el); const i = $("#bfq"); i.focus(); i.setSelectionRange(pos, pos); };
     $("#bfm").onchange = e => { S.billF = { ...f, metodo: e.target.value }; viewFacturacion(el); }; $("#bfe").onchange = e => { S.billF = { ...f, estado: e.target.value }; viewFacturacion(el); }; }
   if ($("#billXls")) $("#billXls").onclick = () => {
