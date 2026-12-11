@@ -1645,7 +1645,8 @@ h2.sec-t+.chgrid,.wapanel+h2.sec-t{margin-top:26px}
 :root[data-mode="dcd"] .chat{grid-template-columns:310px 1fr 250px}
 @media (max-width:1280px){:root[data-mode="dcd"] .chat{grid-template-columns:300px 1fr}}
 @media (max-width:860px){:root[data-mode="dcd"] .chat{grid-template-columns:1fr}}
-:root[data-mode="dcd"] .chat-list .conv{padding-top:7px;padding-bottom:7px;gap:10px}
+:root[data-mode="dcd"] .chat-list .conv{padding-top:0;padding-bottom:0;gap:10px}
+:root[data-mode="dcd"] .chat-list .conv .meta{padding-top:7px;padding-bottom:7px}
 :root[data-mode="dcd"] .chat-list .conv .avatar{width:38px;height:38px;font-size:15px}
 :root[data-mode="dcd"] .chat-top{padding-top:7px;padding-bottom:7px}
 :root[data-mode="dcd"] .chat-top .avatar{width:36px;height:36px}
@@ -1660,7 +1661,7 @@ h2.sec-t+.chgrid,.wapanel+h2.sec-t{margin-top:26px}
 :root[data-mode="dcd"] .composer{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;padding:7px 12px 8px}
 :root[data-mode="dcd"] .composer > .row:not(.note-row){flex:1 1 100%}
 :root[data-mode="dcd"] .composer > .cp-row{flex:0 1 auto}
-:root[data-mode="dcd"] .composer > .note-row{flex:1 1 240px}
+:root[data-mode="dcd"] .composer > .note-row{flex:1 1 170px;min-width:0}
 :root[data-mode="dcd"] .composer > small,:root[data-mode="dcd"] .composer > .cp-sugs{flex:1 1 100%}
 :root[data-mode="dcd"] .composer .cp-row .btn.sm,:root[data-mode="dcd"] .composer .note-row .btn.sm{height:28px;padding:0 10px;font-size:12.5px}
 :root[data-mode="dcd"] .composer .cp-row .in.sm{height:28px;font-size:12.5px}
