@@ -4259,8 +4259,8 @@ function viewFacturacion(el) {
   const cost = billCosts(ym), prevCost = billCosts(pym), okC = cost && !cost.error, costTotal = okC ? Math.round(cost.total) : null;
   const monthName = new Date(a).toLocaleDateString("es-CO", { month: "long", year: "numeric" });
   const people = new Set(paidL.map(x => x.contactId || x.contactName)).size;
-  const kpi = (cls, label, tip, value, sub, extra = "") => `<div class="kpi ${cls}"><div class="kpi-h"><span>${label}</span><i class="kpi-i" tabindex="0" data-tip="${esc(tip)}" aria-label="${esc(tip)}">i</i></div><b class="tabnum">${value}</b>${extra}<p>${sub}</p></div>`;
-  const tiles = `<div class="kpis">
+  const kpi = (cls, label, tip, value, sub, extra = "") => `<div class="bkpi ${cls}"><div class="bkpi-h"><span>${label}</span><i class="bkpi-i" tabindex="0" data-tip="${esc(tip)}" aria-label="${esc(tip)}">i</i></div><b class="tabnum">${value}</b>${extra}<p>${sub}</p></div>`;
+  const tiles = `<div class="bkpis">
     ${kpi("t-in", "Recibido", "Suma de los pagos marcados como «Pagado» con fecha en este mes.", money(paid), paidL.length ? `${paidL.length} pagos de ${people} ${people === 1 ? "persona" : "personas"} · promedio ${money(Math.round(paid / paidL.length))} por pago` : "Aún no hay pagos registrados este mes.", delta(paid, prevPaid))}
     ${kpi("", "Por cobrar", "Pagos registrados como «Pendiente»: personas que se comprometieron pero aún no han pagado.", money(pend), pendL.length ? `${pendL.length} ${pendL.length === 1 ? "pago pendiente" : "pagos pendientes"} · revísalos abajo` : "Nada pendiente.")}
     ${kpi("t-out", "Costo de WhatsApp", "Lo que Meta te cobra por los mensajes de este número. Solo se cobran las plantillas (campañas, avisos); responder dentro de las 24 h es gratis.", costTotal == null ? (cost && cost.error ? "—" : "…") : money(costTotal),
