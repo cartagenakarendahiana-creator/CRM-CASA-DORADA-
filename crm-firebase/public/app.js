@@ -4513,7 +4513,7 @@ function viewInicio(el) {
         ${avs ? `<div class="in-avs">${avs}</div>` : ""}
         <button class="in-gold" data-go2="hoy">${items.length ? "Responder ahora" : "Ver Hoy"} ${icon("send")}</button></section>
       <section class="in-card in-stat"><small>Te escribieron esta semana</small><b class="tabnum">${week}</b>
-        <span class="${dw == null ? "" : dw >= 0 ? "up" : "down"}">${dw == null ? "personas en los últimos 7 días" : `${dw >= 0 ? "▲" : "▼"} ${Math.abs(dw)}% vs. semana pasada`}</span>${sparkSvg(days14, "Personas que escribieron por día, últimos 14 días")}<em>Últimos 14 días</em></section>
+        <span class="${dw == null ? "" : dw >= 0 ? "up" : "down"}">${dw == null ? "personas en los últimos 7 días" : prevWeek < 10 ? `${week >= prevWeek ? "▲" : "▼"} ${prevWeek} la semana pasada` : `${dw >= 0 ? "▲" : "▼"} ${Math.abs(dw)}% vs. semana pasada`}</span>${sparkSvg(days14, "Personas que escribieron por día, últimos 14 días")}<em>Últimos 14 días</em></section>
       <section class="in-card in-stat" data-go2="facturacion" style="cursor:pointer"><small>Recibido en ${new Date().toLocaleDateString("es-CO", { month: "long" })}</small><b class="tabnum">${money(sum(paid))}</b>
         <span class="${paid.length ? "up" : ""}">${paid.length ? `${paid.length} ${paid.length === 1 ? "pago" : "pagos"}` : "Sin pagos registrados"}${pend.length ? ` · ${money(sum(pend))} por cobrar` : ""}</span>${sparkSvg(cum.length > 1 ? cum : [0, ...cum], "Recibido acumulado en el mes")}<em>Acumulado del mes</em></section>
       <section class="in-card"><div class="in-ct"><h3>Pendientes</h3><button class="link" data-go2="hoy">Ver todos</button></div>
