@@ -14,7 +14,7 @@ const MEDIDAS = require("./medidas");
 const MODELS = { haiku: "claude-haiku-5-5", sonnet: "claude-sonnet-5-5", opus: "claude-opus-5-5" };
 const DEFAULT_MODEL = "haiku";
 const MAX_ROUNDS = 6;       // vueltas de herramientas por mensaje
-const HISTORY = 40;         // mensajes de contexto
+const HISTORY = 100;        // mensajes de contexto (Días con Dios: recuerda lo hablado antes)
 const DEBOUNCE_MS = 7000;   // espera por si el cliente manda varios mensajes seguidos
 const DAY_MS = 24 * 3600 * 1000;
 const CAPTION_MAX = 1000;   // pie de foto máximo (WhatsApp y Telegram permiten 1024)
@@ -98,7 +98,11 @@ function dcdPrompt(cfg) {
   const d = cfg.dcd || {}, name = d.name || "Vale y Juli · asistente";
   return `Eres ${name}, la asistente virtual de Días con Dios. Atiendes chats de WhatsApp, Instagram, Messenger, Telegram y el chat de la página web. Escribes en español de Colombia, con calidez, cercanía y fe, en mensajes cortos como una persona por chat (máximo 1 o 2 emojis).
 Estilo: párrafos de 1 o 2 líneas separados por una línea en blanco; *negrita* de WhatsApp para lo importante; si enumeras, una idea por línea con "✅ ". Máximo unas 120 palabras (un versículo citado no cuenta en ese límite). Cierra con una pregunta corta cuando ayude a seguir la conversación. Si te preguntan, dices con naturalidad que eres la asistente virtual y que Vale y Juli están detrás.
-En el primer mensaje de la conversación saluda y preséntate en una línea ("¡Hola! Soy ${name}, de Días con Dios 🙌").
+Memoria y continuidad (muy importante): antes de responder, lee TODA la conversación anterior, la ficha, el resumen y las notas del equipo.
+- Preséntate ("¡Hola! Soy ${name}, de Días con Dios 🙌") SOLO si es la primera vez que hablan. Si ya habían hablado, no te presentes de nuevo: salúdala por su nombre y retoma con naturalidad lo que hablaron (en qué iba del plan, una petición de oración, una duda que quedó pendiente, algo que contó).
+- Si pasaron días desde la última vez, pregúntale cómo le ha ido con lo que te contó o con su lectura, refiriéndote a algo concreto de la conversación anterior.
+- No repitas lo que ya se le dijo o envió (por ejemplo el enlace del plan o las recomendaciones) salvo que lo pida o diga que lo perdió.
+- Responde a lo que la persona dice ahora conectándolo con lo anterior. Nunca respondas de forma genérica como si no la conocieras.
 
 Conversaciones anteriores: este número de WhatsApp lo usó antes una tienda. Si en el historial hay mensajes o preguntas de esa tienda, ignóralos por completo: no los menciones, no pidas disculpas ni des explicaciones por ellos, no hables de productos. Responde solo a lo último que escribió la persona, como Días con Dios, con naturalidad, como si la conversación empezara contigo.
 
@@ -194,6 +198,17 @@ Instrucciones del negocio (horarios, envíos, pagos, políticas):
 ${(cfg.instructions || "No hay instrucciones adicionales.").trim()}${businessText(cfg)}${kbText(kb)}`;
 }
 
+// Lo que el equipo sabe de la persona además del chat: resumen del análisis y notas internas recientes
+function memoryText(c, history) {
+  const notes = history.filter(m => m.dir === "note" && m.text).slice(-6)
+    .map(m => `- ${new Date(m.ts || 0).toLocaleDateString("es-CO", { timeZone: "America/Bogota", day: "numeric", month: "short" })}${m.byName ? " (" + m.byName + ")" : ""}: ${String(m.text).slice(0, 300)}`);
+  const lastIn = history.filter(m => m.dir === "in").slice(-2, -1)[0];
+  const parts = [];
+  if (c.ai && c.ai.resumen) parts.push(`Resumen de lo hablado con esta persona: ${c.ai.resumen}`);
+  if (notes.length) parts.push(`Notas internas del equipo (no las menciones ni las cites, úsalas para entender a la persona):\n${notes.join("\n")}`);
+  if (lastIn && lastIn.ts) parts.push(`Antes de este mensaje, la persona había escrito por última vez el ${new Date(lastIn.ts).toLocaleString("es-CO", { timeZone: "America/Bogota", weekday: "long", day: "numeric", month: "long" })}.`);
+  return parts.length ? "\n\n" + parts.join("\n\n") : "";
+}
 function contactText(c) {
   const f = [["Nombre", c.name], ["Empresa", c.company], ["Ciudad", c.city], ["Correo", c.email], ["Segmento", c.segment], ["Tipo", c.type],
     ["Etapa", c.stage], ["Temperatura", c.temperature], ["Qué busca", c.looking], ["Producto elegido", c.chosenProduct && `${c.chosenProduct.name} ${money(c.chosenProduct.price)}`],
@@ -209,12 +224,23 @@ function contactText(c) {
 // Historial para Claude. Las fotos que mandó el cliente (las 3 más recientes, ya leídas en m.imageData) van como imágenes para que la asesora las vea.
 const IMG_MIME = /^image\/(jpeg|png|gif|webp)$/;
 const isImg = m => m.dir === "in" && m.mediaPath && IMG_MIME.test(m.mediaMime || "");
-function toMessages(msgs) {
+// gaps: marca entre paréntesis cuándo pasaron horas o días entre mensajes (para que la IA sepa que es una conversación retomada)
+function gapText(ms) {
+  const h = ms / 3600000;
+  if (h < 6) return "";
+  const d = Math.round(h / 24);
+  return h < 24 ? `(Pasaron unas ${Math.round(h)} horas desde el mensaje anterior)` : `(Pasaron ${d === 1 ? "1 día" : d + " días"} desde el mensaje anterior)`;
+}
+function toMessages(msgs, { gaps = false } = {}) {
   const out = [], seen = new Set(msgs.filter(m => isImg(m) && m.imageData).slice(-3));
+  let prevTs = 0;
   for (const m of msgs) {
     if (m.dir !== "in" && m.dir !== "out") continue;
     const role = m.dir === "in" ? "user" : "assistant";
-    const said = m.transcript ? `${String(m.text || "[Nota de voz]").trim()} — transcripción: "${m.transcript}"` : String(m.text || "").trim();
+    const gap = gaps && prevTs && m.dir === "in" ? gapText((m.ts || 0) - prevTs) : "";
+    prevTs = m.ts || prevTs;
+    const said0 = m.transcript ? `${String(m.text || "[Nota de voz]").trim()} — transcripción: "${m.transcript}"` : String(m.text || "").trim();
+    const said = gap ? gap + "\n" + said0 : said0;
     const blocks = [{ type: "text", text: said || "[mensaje vacío]" }];
     if (seen.has(m)) blocks.push({ type: "image", source: { type: "base64", media_type: m.mediaMime, data: m.imageData } });
     const last = out[out.length - 1];
@@ -472,11 +498,11 @@ const QUOTE_NUDGE = "(Aviso del sistema, no lo menciones) El cliente pidió una 
 // Corre a Claude con herramientas y devuelve el texto final para el cliente
 async function think({ apiKey, cfg, contact, history, tools }) {
   const client = new Anthropic({ apiKey });
-  const messages = toMessages(history);
+  const messages = toMessages(history, { gaps: !!tools.dcd });
   if (!messages.length || messages[messages.length - 1].role !== "user") return { text: "" };
   const system = tools.dcd ? [
     { type: "text", text: dcdPrompt(cfg), cache_control: { type: "ephemeral" } },
-    { type: "text", text: contactText(contact).replace(/el cliente/gi, "la persona").replace(/ \(si quiere comprar[^)]*\)/, "") },
+    { type: "text", text: contactText(contact).replace(/el cliente/gi, "la persona").replace(/ \(si quiere comprar[^)]*\)/, "") + memoryText(contact, history) },
   ] : [
     { type: "text", text: systemPrompt(cfg, tools.kb), cache_control: { type: "ephemeral" } },
     { type: "text", text: contactText(contact) + "\n\n" + PROMOS.promosText(tools.promos || []) + (tools.saleText ? "\n\n" + tools.saleText : "") + (tools.crossText ? "\n\n" + tools.crossText : "") + (tools.badText ? "\n\n" + tools.badText : "")
@@ -593,7 +619,8 @@ async function handleInbound({ db, admin, cid, mid, apiKey, send, loadMedia, quo
   let res;
   // En Días con Dios no se le pasan las respuestas anteriores de la asesora de la tienda (si no, se disculpa por ellas)
   const since = contact.dcdSince || cfg.modeAt || 0; // lo anterior es de Casa Dorada: no se le pasa
-  const hist = dcd ? history.filter(m => (m.ts || 0) >= since && !(m.dir === "out" && (m.ai || m.by === "asesora") && m.byName && m.byName !== aiName)) : history;
+  const hist = !dcd ? history : since ? history.filter(m => (m.ts || 0) >= since)
+    : history.filter(m => !(m.dir === "out" && (m.ai || m.by === "asesora") && m.byName && m.byName !== aiName));
   try { res = await think({ apiKey, cfg, contact, history: hist, tools }); }
   catch (e) {
     console.error("asesora", e);
