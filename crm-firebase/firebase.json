@@ -29,6 +29,20 @@
       ],
       "rewrites": [
         {
+          "source": "/api/foto/**",
+          "function": {
+            "functionId": "fotoProducto",
+            "region": "us-east1"
+          }
+        },
+        {
+          "source": "/api/tienda",
+          "function": {
+            "functionId": "tiendaPublica",
+            "region": "us-east1"
+          }
+        },
+        {
           "source": "/api/agenda/**",
           "function": {
             "functionId": "agendaIcs",
@@ -115,6 +129,20 @@
       ],
       "rewrites": [
         {
+          "source": "/api/foto/**",
+          "function": {
+            "functionId": "fotoProducto",
+            "region": "us-east1"
+          }
+        },
+        {
+          "source": "/api/tienda",
+          "function": {
+            "functionId": "tiendaPublica",
+            "region": "us-east1"
+          }
+        },
+        {
           "source": "/api/agenda/**",
           "function": {
             "functionId": "agendaIcs",
@@ -200,6 +228,20 @@
         }
       ],
       "rewrites": [
+        {
+          "source": "/api/foto/**",
+          "function": {
+            "functionId": "fotoProducto",
+            "region": "us-east1"
+          }
+        },
+        {
+          "source": "/api/tienda",
+          "function": {
+            "functionId": "tiendaPublica",
+            "region": "us-east1"
+          }
+        },
         {
           "source": "/api/agenda/**",
           "function": {

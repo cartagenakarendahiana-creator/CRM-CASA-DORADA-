@@ -53,6 +53,10 @@ async function copy(text) {
 const errMsg = e => (e && (e.message || e.code)) || String(e);
 
 const ICONS = {
+  tienda: '<path d="M4 9l1.5-5h13L20 9"/><path d="M4 9h16v2a3 3 0 0 1-5.3 1.9A3 3 0 0 1 12 14a3 3 0 0 1-2.7-1.1A3 3 0 0 1 4 11z"/><path d="M5 13v7h14v-7"/>',
+  facturacion: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6M9 16h3"/>',
+  enlace: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
+  whatsapp: '<path d="M21 12a9 9 0 0 1-13.2 8L3 21l1.1-4.6A9 9 0 1 1 21 12z"/><path d="M9 9c0 3 2.5 6 6 6l1-1.5-2-1-1 1c-1-.4-2-1.4-2.5-2.5l1-1-1-2z"/>',
   campana: '<path d="M6 16v-5a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20a2 2 0 0 0 4 0"/>',
   hoy: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   conv: '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/>',
@@ -362,11 +366,12 @@ const canView = k => (isAdmin() || !ADMIN_ONLY.has(k)) && !(dcdMode() && SALES_P
 S.raw = {}; S.allContacts = [];
 const DCD_RX = /dios|dcd|plan|bienvenid|lectura|biblia/;
 const dcdItem = x => x.dcd || (x.createdAt || 0) >= ((S.ai || {}).modeAt || Infinity) || DCD_RX.test(norm((x.name || "") + " " + (x.waName || "")));
-const CD_ONLY = new Set(["quotes", "orders", "products", "promos", "priceLists", "carts"]);
+const CD_ONLY = new Set(["quotes", "orders", "promos", "priceLists", "carts"]);
 function scoped(name, list) {
   if (!dcdMode()) return list;
   if (name === "contacts") return list.filter(inScope);
   if (CD_ONLY.has(name)) return [];
+  if (name === "products") return list.filter(p => p.dcd === true); // solo los de la Tienda de Días con Dios
   if (name === "templates" || name === "campaigns" || name === "segments" || name === "forms") return list.filter(dcdItem);
   if (name === "ratings") return list.filter(r => (r.at || 0) >= ((S.ai || {}).modeAt || 0));
   return list;
@@ -403,6 +408,8 @@ function startData() {
   w("promos", "promos");
   w("priceLists", "priceLists");
   w("segments", "segments");
+  w("pagos", "pagos", { orderBy: ["fecha", "desc"], limit: 2000 });
+  S.unsubs.push(fb.watchDoc("settings/tienda", d => { S.tiendaCfg = d || {}; if (S.view === "tienda") scheduleRender(); }, () => { S.tiendaCfg = {}; }));
   w("ratings", "ratings", { orderBy: ["at", "desc"], limit: 600 });
   w("aiStats", "aiStats");
   S.unsubs.push(fb.watchDoc("settings/lineaBase", d => { S.base = d || {}; if (S.view === "lineabase") scheduleRender(); }, () => { S.base = {}; }));
@@ -446,12 +453,13 @@ const go = (v, id) => { location.hash = v + (id ? "/" + id : ""); };
 // "Ajustes" arranca cerrado (se usa poco) salvo que estés en una de sus páginas; los demás, abiertos
 const navClosed = g => { const grp = NAV.find(x => x[0] === g); if (grp && grp[1].some(([k]) => navOn(k))) return false; try { const v = localStorage.getItem("crm-nav2-" + g); return v === null ? g === "Ajustes" : v === "1"; } catch { return false; } };
 // Páginas que viven dentro de otra sección del menú
-const NAV_ALIAS = { canales: "integraciones", conectores: "integraciones", apps: "integraciones", formularios: "integraciones", captacion: "integraciones" };
+const NAV_ALIAS = { canales: "integraciones", conectores: "integraciones", apps: "integraciones", formularios: "integraciones", captacion: "integraciones", productos: "tienda", pagos: "facturacion" };
 const navOn = k => S.view === k || NAV_ALIAS[S.view] === k;
 const NAV = [
   // Menú de Días con Dios: arriba lo del día a día; Formularios y Comentarios y web siguen existiendo pero no se muestran (no se usan)
   [null, [["hoy", "Hoy"], ["conv", "Conversaciones"], ["embudo", "Embudo"], ["contactos", "Contactos"], ["agenda", "Agenda"]]],
   ["Comunidad", [["campanas", "Campañas"], ["segmentos", "Segmentos"], ["plantillas", "Plantillas"]]],
+  ["Tienda", [["tienda", "Productos"], ["facturacion", "Facturación"]]],
   ["Ajustes", [["asesora", "Asistente virtual"], ["calificaciones", "Calidad del asistente"], ["automatizaciones", "Automatizaciones"], ["equipo", "Equipo"], ["integraciones", "Integraciones"], ["importar", "Importar Excel"], ["exportar", "Exportar Excel"]]],
 ];
 function renderShell() {
@@ -495,7 +503,7 @@ function renderShell() {
   $("#menuBtn").onclick = () => $("#side").classList.toggle("open");
   $("#gsearch").oninput = e => { S.search = e.target.value; if (S.view !== "contactos") go("contactos"); else renderShell(); };
   const views = { hoy: viewHoy, conv: viewConv, embudo: viewEmbudo, contactos: viewContactos, cotizaciones: viewCotizaciones,
-    pedidos: viewPedidos, agenda: viewAgenda, reposicion: viewReposicion, metricas: viewMetricas, anuncios: viewAnuncios, captacion: viewCaptacion, carritos: viewCarritos, listas: viewListas, segmentos: viewSegmentos, calificaciones: viewCalificaciones, lineabase: viewLineaBase, ventacruzada: viewVentaCruzada, cartera: viewCartera, oportunidades: viewOportunidades, exportar: viewExportar, productos: viewProductos, plantillas: viewPlantillas, asesora: viewAsesora, canales: viewCanales, integraciones: viewIntegraciones, conectores: viewConectores, apps: viewApps, formularios: viewFormularios, automatizaciones: viewAutomatizaciones, campanas: viewCampanas, promociones: viewPromociones, equipo: viewEquipo, importar: viewImportar };
+    tienda: viewTienda, facturacion: viewFacturacion, pedidos: viewPedidos, agenda: viewAgenda, reposicion: viewReposicion, metricas: viewMetricas, anuncios: viewAnuncios, captacion: viewCaptacion, carritos: viewCarritos, listas: viewListas, segmentos: viewSegmentos, calificaciones: viewCalificaciones, lineabase: viewLineaBase, ventacruzada: viewVentaCruzada, cartera: viewCartera, oportunidades: viewOportunidades, exportar: viewExportar, productos: viewProductos, plantillas: viewPlantillas, asesora: viewAsesora, canales: viewCanales, integraciones: viewIntegraciones, conectores: viewConectores, apps: viewApps, formularios: viewFormularios, automatizaciones: viewAutomatizaciones, campanas: viewCampanas, promociones: viewPromociones, equipo: viewEquipo, importar: viewImportar };
   (views[S.view] || viewHoy)($("#view"));
   hydrateMedia($("#view")); // fotos y audios de los clientes (Hoy, Conversaciones)
   $(".view").scrollTop = keepScroll;
@@ -1988,7 +1996,7 @@ function pickProduct(c) {
       <div class="mb"><input class="in" id="ppq" placeholder="Buscar producto" value="${esc(q)}" autocomplete="off">
         <div class="pp-grid">${list.map(p => `<button class="pp-item" data-pp="${p.id}" ${p.image && p.available !== false ? "" : "disabled"} ${p.available === false ? 'title="Agotado en la tienda"' : ""}>${p.image ? `<img src="${esc(p.image)}" alt="" loading="lazy">` : '<span class="pp-noimg">Sin foto</span>'}<b>${esc(p.name)}</b><small class="tabnum">${p.available === false ? '<span class="soldout">Agotado</span>' : money(p.priceRetail)}</small></button>`).join("")
           || '<p class="muted">No hay productos con ese nombre.</p>'}</div>
-        ${S.products.some(p => p.image) ? "" : `<p class="muted">Ningún producto tiene foto todavía. ${isAdmin() ? "Impórtalas desde Shopify en Integraciones › Aplicaciones, o agrega el enlace de la foto en Productos." : ""}</p>`}</div>`;
+        ${S.products.some(p => p.image) ? "" : `<p class="muted">Ningún producto tiene foto todavía. ${isAdmin() ? "Agrégalas en Tienda › Productos." : ""}</p>`}</div>`;
     $("#ppx").onclick = () => m.close();
     if ($("#ppq")) { $("#ppq").oninput = e => { q = e.target.value; draw(); const i = $("#ppq"); i.focus(); i.setSelectionRange(q.length, q.length); }; }
     $$("[data-pp]", m).forEach(b => b.onclick = () => { sel = byId(S.products, b.dataset.pp); draw(); });
@@ -4072,4 +4080,157 @@ function viewImportar(el) {
     catch (er) { S.importMsg = "Error: " + errMsg(er); }
     if ($("#xr")) $("#xr").textContent = S.importMsg;
   };
+}
+
+// ===== Tienda de Días con Dios: productos que se crean aquí, se envían por WhatsApp y se suben al catálogo de WhatsApp =====
+const shopProducts = () => (S.products || []).filter(p => p.dcd === true).sort((a, b) => (a.order ?? 1e9) - (b.order ?? 1e9) || String(a.name).localeCompare(String(b.name)));
+// Reduce la foto a 1080 px y la sube; devuelve el enlace público
+async function uploadProductPhoto(file) {
+  const img = await new Promise((ok, bad) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => bad(new Error("No se pudo leer la foto.")); i.src = URL.createObjectURL(file); });
+  const k = Math.min(1, 1080 / Math.max(img.width, img.height)), cv = document.createElement("canvas");
+  cv.width = Math.round(img.width * k); cv.height = Math.round(img.height * k);
+  const cx = cv.getContext("2d"); cx.fillStyle = "#fff"; cx.fillRect(0, 0, cv.width, cv.height); cx.drawImage(img, 0, 0, cv.width, cv.height);
+  const b64 = cv.toDataURL("image/jpeg", 0.86).split(",")[1];
+  return (await fb.call("tienda", { accion: "foto", imagen: b64, tipo: "image/jpeg" })).url;
+}
+function viewTienda(el) {
+  const list = shopProducts(), cfg = S.tiendaCfg || {}, adm = isAdmin(), q = norm(S.shopQ || "");
+  const shown = list.filter(p => !q || norm(`${p.name} ${p.category || ""} ${p.desc || ""}`).includes(q));
+  const pub = location.origin + "/tienda.html";
+  el.innerHTML = `<div class="page" style="max-width:1150px">
+    <div class="page-head"><div><h1>Tienda</h1><span class="sub">Tus productos: los envías desde cualquier chat y se muestran en el catálogo de tu WhatsApp.</span></div><span class="spacer"></span>
+      <a class="btn" href="${pub}" target="_blank" rel="noopener">${icon("enlace")} Ver tienda pública</a>${adm ? `<button class="btn primary" id="shopNew">+ Nuevo producto</button>` : ""}</div>
+    ${adm ? `<div class="shop-wa ${cfg.catalogId ? "on" : ""}">
+      <div class="shop-wa-ic">${icon("whatsapp")}</div>
+      <div style="flex:1;min-width:220px"><b>Catálogo de WhatsApp</b><small>${cfg.catalogId
+        ? `Conectado${cfg.sincronizadoAt ? ` · ${cfg.subidos || 0} productos en WhatsApp · actualizado ${fmtDT(cfg.sincronizadoAt)}` : " · aún sin productos subidos"}${cfg.sinFotoOPrecio ? ` · ${cfg.sinFotoOPrecio} sin foto o precio no se suben` : ""}`
+        : "Conéctalo para que tus productos aparezcan en el perfil de WhatsApp y la gente pueda pedir desde ahí."}</small>
+        ${cfg.error ? `<small class="shop-err">Meta respondió: ${esc(cfg.error)}</small>` : ""}</div>
+      ${cfg.catalogId ? `<button class="btn primary" id="shopSync">Subir productos a WhatsApp</button>` : `<button class="btn primary" id="shopConn">Conectar catálogo</button>`}
+    </div>` : ""}
+    <div class="toolbar"><input class="in" id="shopQ" placeholder="Buscar producto" value="${esc(S.shopQ || "")}" style="max-width:320px"><span class="spacer"></span><span class="muted tabnum">${list.length} ${list.length === 1 ? "producto" : "productos"}</span></div>
+    ${shown.length ? `<div class="shop-grid">${shown.map(p => `<button class="shop-card ${p.active === false ? "off" : ""}" data-prod="${p.id}">
+        <div class="shop-img">${p.image ? `<img src="${esc(p.image)}" alt="" loading="lazy">` : `<span>${icon("foto")}</span>`}
+          ${p.active === false ? '<em class="shop-tag gray">Oculto</em>' : p.available === false ? '<em class="shop-tag">Agotado</em>' : ""}</div>
+        <div class="shop-info"><b>${esc(p.name)}</b>${p.category ? `<small>${esc(p.category)}</small>` : ""}<span class="shop-price">${money(p.priceRetail)}</span></div></button>`).join("")}</div>`
+      : `<div class="empty"><p><b>${list.length ? "No hay productos con ese nombre." : "Aún no hay productos."}</b> ${list.length ? "" : adm ? "Crea el primero con «+ Nuevo producto»: foto, nombre y precio. Luego lo envías desde cualquier chat con el botón de la foto." : "La administradora puede crearlos."}</p></div>`}
+  </div>`;
+  $("#shopQ").oninput = e => { S.shopQ = e.target.value; const pos = e.target.selectionStart; viewTienda(el); const i = $("#shopQ"); i.focus(); i.setSelectionRange(pos, pos); };
+  if ($("#shopNew")) $("#shopNew").onclick = () => openProducto(null);
+  $$("[data-prod]", el).forEach(b => b.onclick = () => adm ? openProducto(b.dataset.prod) : null);
+  const call = async (btn, accion, ok) => { btn.disabled = true; const t = btn.textContent; btn.textContent = "Conectando con Meta…";
+    try { const r = await fb.call("tienda", { accion }); toast(ok(r)); } catch (e) { toast("Meta no lo permitió: " + errMsg(e)); } finally { btn.disabled = false; btn.textContent = t; } };
+  if ($("#shopConn")) $("#shopConn").onclick = e => call(e.currentTarget, "conectar", () => "Catálogo conectado a tu WhatsApp");
+  if ($("#shopSync")) $("#shopSync").onclick = e => call(e.currentTarget, "sincronizar", r => `Listo: ${r.subidos} en WhatsApp${r.quitados ? `, ${r.quitados} quitados` : ""}${r.omitidos ? ` · ${r.omitidos} sin foto o precio` : ""}`);
+}
+function openProducto(id) {
+  const m = $("#modal"), old = id ? byId(S.products, id) : null;
+  const p = old ? { ...old } : { name: "", priceRetail: "", desc: "", category: "", image: "", available: true, active: true };
+  const cats = [...new Set(shopProducts().map(x => x.category).filter(Boolean))].sort();
+  m.innerHTML = `<form id="pf" style="width:min(640px,calc(100vw - 24px))"><div class="mh"><h2>${id ? "Producto" : "Nuevo producto"}</h2><button class="iconbtn" type="button" id="pfx" aria-label="Cerrar">✕</button></div>
+    <div class="mb"><div class="prod-form">
+      <label class="prod-photo" for="pfimg" title="Cambiar foto">${p.image ? `<img id="pfprev" src="${esc(p.image)}" alt="">` : `<span id="pfprev">${icon("foto")}<small>Subir foto</small></span>`}<input type="file" id="pfimg" accept="image/*" hidden></label>
+      <div class="prod-fields">
+        <div><label class="lb" for="pfn">Nombre</label><input class="in" id="pfn" required maxlength="150" value="${esc(p.name)}" placeholder="Biblia de estudio · tapa dura"></div>
+        <div class="grid2"><div><label class="lb" for="pfp">Precio (COP)</label><input class="in" id="pfp" type="number" min="0" step="100" required value="${esc(p.priceRetail)}" placeholder="45000"></div>
+          <div><label class="lb" for="pfc">Categoría</label><input class="in" id="pfc" list="pfcats" value="${esc(p.category || "")}" placeholder="Libros, retiros, ropa…"><datalist id="pfcats">${cats.map(c => `<option value="${esc(c)}">`).join("")}</datalist></div></div>
+        <div><label class="lb" for="pfd">Descripción</label><textarea class="in" id="pfd" rows="4" maxlength="2000" placeholder="Qué incluye, tamaño, cómo se entrega…">${esc(p.desc || "")}</textarea></div>
+        <div class="chrow"><label class="chk"><input type="checkbox" id="pfa" ${p.available !== false ? "checked" : ""}> Disponible (si no, sale como agotado)</label>
+          <label class="chk"><input type="checkbox" id="pfv" ${p.active !== false ? "checked" : ""}> Visible en la tienda y en WhatsApp</label></div>
+      </div></div></div>
+    <div class="mf">${id ? '<button class="btn danger" type="button" id="pfdel">Eliminar</button>' : ""}<span class="spacer"></span><button class="btn" type="button" id="pfc2">Cancelar</button><button class="btn primary" id="pfok">Guardar</button></div></form>`;
+  $("#pfx").onclick = $("#pfc2").onclick = () => m.close();
+  $("#pfimg").onchange = async e => {
+    const f = e.target.files[0]; if (!f) return;
+    const prev = $("#pfprev"); prev.outerHTML = `<span id="pfprev" class="loading"><small>Subiendo…</small></span>`; $("#pfok").disabled = true;
+    try { p.image = await uploadProductPhoto(f); $("#pfprev").outerHTML = `<img id="pfprev" src="${esc(p.image)}" alt="">`; }
+    catch (er) { $("#pfprev").outerHTML = `<span id="pfprev">${icon("foto")}<small>Subir foto</small></span>`; toast("No se pudo subir la foto: " + errMsg(er)); }
+    finally { $("#pfok").disabled = false; }
+  };
+  if ($("#pfdel")) $("#pfdel").onclick = async () => { if (!await ask("¿Eliminar este producto? También saldrá del catálogo de WhatsApp la próxima vez que subas los productos.", "Eliminar")) return; await fb.remove("products/" + id); m.close(); toast("Producto eliminado"); };
+  $("#pf").onsubmit = async e => {
+    e.preventDefault();
+    const data = { name: $("#pfn").value.trim(), priceRetail: Math.round(Number($("#pfp").value) || 0), category: $("#pfc").value.trim(), desc: $("#pfd").value.trim(),
+      image: p.image || "", available: $("#pfa").checked, active: $("#pfv").checked, dcd: true, updatedAt: Date.now(), updatedBy: S.me.name };
+    if (!data.name) return toast("Ponle un nombre.");
+    try { id ? await fb.set("products/" + id, data) : await fb.add("products", { ...data, createdAt: Date.now() }); m.close(); toast(data.image ? "Producto guardado" : "Producto guardado · agrégale una foto para poder enviarlo"); }
+    catch (er) { toast(errMsg(er)); }
+  };
+  m.showModal();
+}
+
+// ===== Facturación: lo que entra (pagos) y lo que sale (costos de WhatsApp) =====
+const BILL_METHODS = ["Nequi", "Daviplata", "Bancolombia", "Transferencia", "Efectivo", "Tarjeta", "Otro"];
+const monthRange = ym => { const [y, mo] = ym.split("-").map(Number); const a = new Date(y, mo - 1, 1).getTime(), b = new Date(y, mo, 1).getTime(); return [a, b]; };
+const COST_CAT = { marketing: "Marketing", utility: "Utilidad", authentication: "Autenticación", service: "Servicio", authentication_international: "Autenticación int.", marketing_lite: "Marketing lite", referral_conversion: "Desde anuncio" };
+function viewFacturacion(el) {
+  const ym = S.billMonth || todayIso().slice(0, 7), [a, b] = monthRange(ym), tab = S.billTab || "ingresos";
+  const pays = (S.pagos || []).filter(x => (x.fecha || 0) >= a && (x.fecha || 0) < b).sort((x, y) => (y.fecha || 0) - (x.fecha || 0));
+  const paid = pays.filter(x => x.estado !== "pendiente").reduce((s, x) => s + (Number(x.monto) || 0), 0);
+  const pend = pays.filter(x => x.estado === "pendiente").reduce((s, x) => s + (Number(x.monto) || 0), 0);
+  const cost = (S.billCosts || {})[ym];
+  if (cost === undefined) { S.billCosts = { ...(S.billCosts || {}), [ym]: null };
+    fb.call("tienda", { accion: "costos", desde: a, hasta: Math.min(b, Date.now()) }).then(r => { S.billCosts[ym] = r; if (S.view === "facturacion") scheduleRender(); })
+      .catch(e => { S.billCosts[ym] = { error: errMsg(e) }; if (S.view === "facturacion") scheduleRender(); }); }
+  const costTotal = cost && !cost.error ? cost.total : null;
+  const monthName = new Date(a).toLocaleDateString("es-CO", { month: "long", year: "numeric" });
+  el.innerHTML = `<div class="page" style="max-width:1150px">
+    <div class="page-head"><div><h1>Facturación</h1><span class="sub">Lo que entra (pagos de la comunidad) y lo que sale (lo que cobra WhatsApp).</span></div><span class="spacer"></span>
+      <input class="in" type="month" id="billM" value="${ym}" style="width:auto"><button class="btn primary" id="payNew">+ Registrar pago</button></div>
+    <div class="bill-tiles">
+      <div class="bill-tile in"><small>Recibido en ${esc(monthName)}</small><b class="tabnum">${money(paid)}</b><span>${pays.filter(x => x.estado !== "pendiente").length} pagos</span></div>
+      <div class="bill-tile"><small>Por cobrar</small><b class="tabnum">${money(pend)}</b><span>${pays.filter(x => x.estado === "pendiente").length} pendientes</span></div>
+      <div class="bill-tile out"><small>Costo de WhatsApp</small><b class="tabnum">${costTotal == null ? (cost && cost.error ? "—" : "…") : money(costTotal)}</b><span>${cost && !cost.error ? `${cost.mensajes} mensajes cobrados` : cost && cost.error ? "No se pudo consultar" : "Consultando a Meta…"}</span></div>
+      <div class="bill-tile net"><small>Balance del mes</small><b class="tabnum">${money(paid - (costTotal || 0))}</b><span>recibido − WhatsApp</span></div>
+    </div>
+    <div class="segctl" style="margin:4px 0 12px"><button data-btab="ingresos" class="${tab === "ingresos" ? "on" : ""}">Ingresos</button><button data-btab="costos" class="${tab === "costos" ? "on" : ""}">Costos de WhatsApp</button></div>
+    ${tab === "ingresos" ? (pays.length ? `<div class="card" style="padding:0;overflow:auto"><table class="t"><thead><tr><th>Fecha</th><th>Persona</th><th>Concepto</th><th>Método</th><th>Estado</th><th style="text-align:right">Monto</th></tr></thead><tbody>
+        ${pays.map(x => `<tr data-pay="${x.id}" style="cursor:pointer"><td class="tabnum">${new Date(x.fecha).toLocaleDateString("es-CO", { day: "numeric", month: "short" })}</td><td><b>${esc(x.contactName || "—")}</b></td><td>${esc(x.concepto || "")}</td><td>${esc(x.metodo || "")}</td>
+          <td>${x.estado === "pendiente" ? '<span class="tag k-orange">Pendiente</span>' : '<span class="tag k-green">Pagado</span>'}</td><td class="tabnum" style="text-align:right"><b>${money(x.monto)}</b></td></tr>`).join("")}</tbody></table></div>`
+        : `<div class="empty"><p><b>No hay pagos en ${esc(monthName)}.</b> Registra cada pago o inscripción con «+ Registrar pago»: quién pagó, por qué, cuánto y cómo.</p></div>`)
+      : cost === null || cost === undefined ? `<div class="empty"><p>Consultando a Meta…</p></div>`
+      : cost.error ? `<div class="empty"><p><b>No se pudo consultar a Meta.</b> ${esc(cost.error)}</p></div>`
+      : cost.dias.length ? `<div class="card" style="padding:0;overflow:auto"><table class="t"><thead><tr><th>Día</th><th>Tipo de mensaje</th><th style="text-align:right">Mensajes</th><th style="text-align:right">Costo</th></tr></thead><tbody>
+        ${cost.dias.map(d => `<tr><td class="tabnum">${new Date(d.dia + "T12:00").toLocaleDateString("es-CO", { weekday: "short", day: "numeric", month: "short" })}</td>
+          <td>${Object.entries(d.porTipo).map(([k, v]) => `<span class="tag ${k === "marketing" ? "k-purple" : k === "utility" ? "k-blue" : "k-gray"}">${esc(COST_CAT[k] || k)} · ${v.mensajes}</span>`).join(" ")}</td>
+          <td class="tabnum" style="text-align:right">${d.mensajes}</td><td class="tabnum" style="text-align:right"><b>${money(d.costo)}</b></td></tr>`).join("")}</tbody></table></div>
+        <p class="muted" style="font-size:12.5px;margin-top:8px">Valores en ${esc(cost.moneda)}, según Meta (pueden tardar unas horas en aparecer). Responder dentro de las 24 h de que alguien te escribe es gratis; se cobran las plantillas, sobre todo las de marketing (campañas).</p>`
+      : `<div class="empty"><p><b>Sin cobros de WhatsApp en ${esc(monthName)}.</b> Responder dentro de las 24 h es gratis; solo se cobran las plantillas.</p></div>`}
+  </div>`;
+  $("#billM").onchange = e => { S.billMonth = e.target.value || todayIso().slice(0, 7); viewFacturacion(el); };
+  $("#payNew").onclick = () => openPago(null);
+  $$("[data-btab]", el).forEach(x => x.onclick = () => { S.billTab = x.dataset.btab; viewFacturacion(el); });
+  $$("[data-pay]", el).forEach(r => r.onclick = () => openPago(r.dataset.pay));
+}
+function openPago(id, preset) {
+  const m = $("#modal"), old = id ? byId(S.pagos || [], id) : null;
+  const x = old ? { ...old } : { fecha: Date.now(), contactId: "", contactName: "", concepto: "", productId: "", monto: "", metodo: "Nequi", estado: "pagado", nota: "", ...(preset || {}) };
+  const prods = shopProducts().filter(p => p.active !== false);
+  const people = S.contacts.slice().sort((p, q) => contactName(p).localeCompare(contactName(q))).slice(0, 3000);
+  const d = new Date(x.fecha), dIso = new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
+  m.innerHTML = `<form id="pyf" style="width:min(560px,calc(100vw - 24px))"><div class="mh"><h2>${id ? "Pago" : "Registrar pago"}</h2><button class="iconbtn" type="button" id="pyx" aria-label="Cerrar">✕</button></div>
+    <div class="mb" style="display:grid;gap:10px">
+      <div><label class="lb" for="pyp">Persona</label><input class="in" id="pyp" list="pypl" value="${esc(x.contactName)}" placeholder="Escribe el nombre" autocomplete="off"><datalist id="pypl">${people.map(c => `<option value="${esc(contactName(c))}">`).join("")}</datalist></div>
+      ${prods.length ? `<div><label class="lb" for="pypr">Producto (opcional)</label><select class="in" id="pypr"><option value="">— Sin producto —</option>${prods.map(p => `<option value="${p.id}" ${p.id === x.productId ? "selected" : ""}>${esc(p.name)} · ${money(p.priceRetail)}</option>`).join("")}</select></div>` : ""}
+      <div><label class="lb" for="pyc">Concepto</label><input class="in" id="pyc" required value="${esc(x.concepto)}" placeholder="Inscripción al retiro, donación, libro…"></div>
+      <div class="grid2"><div><label class="lb" for="pym">Monto (COP)</label><input class="in" id="pym" type="number" min="0" step="100" required value="${esc(x.monto)}"></div>
+        <div><label class="lb" for="pyd">Fecha</label><input class="in" id="pyd" type="date" value="${dIso}"></div></div>
+      <div class="grid2"><div><label class="lb" for="pymt">Método</label><select class="in" id="pymt">${BILL_METHODS.map(v => `<option ${v === x.metodo ? "selected" : ""}>${v}</option>`).join("")}</select></div>
+        <div><label class="lb" for="pye">Estado</label><select class="in" id="pye"><option value="pagado" ${x.estado !== "pendiente" ? "selected" : ""}>Pagado</option><option value="pendiente" ${x.estado === "pendiente" ? "selected" : ""}>Pendiente por cobrar</option></select></div></div>
+      <div><label class="lb" for="pyn">Nota</label><input class="in" id="pyn" value="${esc(x.nota || "")}" placeholder="Número de comprobante, referencia…"></div>
+    </div>
+    <div class="mf">${id && isAdmin() ? '<button class="btn danger" type="button" id="pydel">Eliminar</button>' : ""}<span class="spacer"></span><button class="btn" type="button" id="pyc2">Cancelar</button><button class="btn primary">Guardar</button></div></form>`;
+  $("#pyx").onclick = $("#pyc2").onclick = () => m.close();
+  if ($("#pypr")) $("#pypr").onchange = e => { const p = byId(S.products, e.target.value); if (!p) return; if (!$("#pyc").value.trim()) $("#pyc").value = p.name; if (!$("#pym").value) $("#pym").value = p.priceRetail || ""; };
+  if ($("#pydel")) $("#pydel").onclick = async () => { if (!await ask("¿Eliminar este pago del registro?", "Eliminar")) return; await fb.remove("pagos/" + id); m.close(); toast("Pago eliminado"); };
+  $("#pyf").onsubmit = async e => {
+    e.preventDefault();
+    const name = $("#pyp").value.trim(), c = S.contacts.find(k => contactName(k) === name);
+    const [yy, mm, dd] = $("#pyd").value.split("-").map(Number);
+    const data = { contactName: name, contactId: c ? c.id : (name === x.contactName ? x.contactId || "" : ""), concepto: $("#pyc").value.trim(), productId: $("#pypr") ? $("#pypr").value : "",
+      monto: Math.round(Number($("#pym").value) || 0), fecha: yy ? new Date(yy, mm - 1, dd, 12).getTime() : Date.now(), metodo: $("#pymt").value, estado: $("#pye").value, nota: $("#pyn").value.trim(), updatedAt: Date.now(), updatedBy: S.me.name };
+    try { id ? await fb.set("pagos/" + id, data) : await fb.add("pagos", { ...data, createdAt: Date.now(), by: S.me.name }); m.close(); toast("Pago guardado"); }
+    catch (er) { toast(errMsg(er)); }
+  };
+  m.showModal();
 }

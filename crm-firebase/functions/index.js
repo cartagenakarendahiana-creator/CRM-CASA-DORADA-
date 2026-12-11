@@ -72,6 +72,7 @@ function textOf(m) {
     case "sticker": return "[Sticker]";
     case "location": return "[Ubicación] " + (m.location.name || `${m.location.latitude},${m.location.longitude}`);
     case "contacts": return "[Contacto compartido]";
+    case "order": { const it = (m.order && m.order.product_items) || []; return "[Pedido del catálogo] " + it.reduce((n, x) => n + (Number(x.quantity) || 1), 0) + " producto(s)" + (m.order && m.order.text ? " · " + m.order.text : ""); }
     case "reaction": return "[Reacción] " + (m.reaction.emoji || "");
     default: return "[" + m.type + "]";
   }
@@ -154,7 +155,7 @@ async function saveInbound(m, profileName, line) {
     Object.assign(patch, ADS.contactPatch(ad, snap.exists && snap.get("ad")));
     t.set(cref, patch, { merge: true });
     const md = waMedia(m);
-    t.set(mref, { dir: "in", text, type: m.type, ts, waId: m.id, channel: "whatsapp", ...(line ? { line: String(line) } : {}), ...(md ? { media: md } : {}), ...(ad ? { referral: ad } : {}) });
+    t.set(mref, { dir: "in", text, type: m.type, ts, waId: m.id, channel: "whatsapp", ...(line ? { line: String(line) } : {}), ...(md ? { media: md } : {}), ...(ad ? { referral: ad } : {}), ...(m.type === "order" && m.order ? { order: m.order } : {}) });
   });
 }
 
@@ -592,6 +593,36 @@ async function requireAdmin(req) {
   if (me.role !== "admin") throw new HttpsError("permission-denied", "Solo la administradora puede conectar canales.");
   return me;
 }
+// Tienda de Días con Dios (Tienda y Facturación): fotos, página pública, costos de WhatsApp y catálogo de WhatsApp
+const TIENDA = require("./tienda")({ db, admin, bucketName: MEDIA_BUCKET, GRAPH });
+exports.tienda = onCall({ region: REGION, invoker: "public", secrets: [WA_TOKEN], timeoutSeconds: 120 }, async req => {
+  const d = req.data || {};
+  if (d.accion === "costos") await requireMember(req); else await requireAdmin(req);
+  try {
+    if (d.accion === "foto") return await TIENDA.guardarFoto(d.imagen, String(d.tipo || ""));
+    if (d.accion === "costos") {
+      if (!WA_WABA_ID.value()) throw new Error("La cuenta de WhatsApp no está configurada.");
+      const hasta = Math.min(Number(d.hasta) || Date.now(), Date.now()), desde = Math.max(Number(d.desde) || hasta - 30 * DAY, hasta - 92 * DAY);
+      return await TIENDA.costos({ token: WA_TOKEN.value(), waba: WA_WABA_ID.value(), desde, hasta });
+    }
+    if (d.accion === "conectar") return await TIENDA.conectarCatalogo({ token: WA_TOKEN.value(), waba: WA_WABA_ID.value(), phoneId: WA_PHONE_ID.value() });
+    if (d.accion === "sincronizar") return await TIENDA.sincronizar({ token: WA_TOKEN.value() });
+  } catch (e) {
+    if (d.accion === "conectar" || d.accion === "sincronizar") await db.doc("settings/tienda").set({ error: String(e.message).slice(0, 300), errorAt: Date.now() }, { merge: true });
+    throw new HttpsError("failed-precondition", e.message);
+  }
+  throw new HttpsError("invalid-argument", "Acción desconocida.");
+});
+exports.fotoProducto = onRequest({ region: REGION, invoker: "public" }, async (req, res) => {
+  try { await TIENDA.servirFoto(req, res); } catch (e) { console.error("foto", e); res.sendStatus(500); }
+});
+exports.tiendaPublica = onRequest({ region: REGION, invoker: "public" }, async (req, res) => {
+  try { res.set("Cache-Control", "public, max-age=120"); const ch = (await db.doc("settings/channels").get()).data() || {};
+    const wa = String((ch.waStatus && ch.waStatus.phone) || "").replace(/\D/g, ""); // número público del negocio, para el botón "Lo quiero"
+    res.json({ productos: await TIENDA.listaPublica(), whatsapp: wa }); }
+  catch (e) { console.error("tienda", e); res.sendStatus(500); }
+});
+
 // Foto de perfil de WhatsApp (Integraciones › WhatsApp): { accion: "ver" } o { accion: "cambiar", imagen: base64, tipo: "image/jpeg", linea? }
 const PERFIL_WA = require("./perfil-wa")({ GRAPH });
 exports.fotoWhatsApp = onCall({ region: REGION, invoker: "public", secrets: [WA_TOKEN] }, async req => {
