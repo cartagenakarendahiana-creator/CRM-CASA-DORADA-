@@ -4106,7 +4106,7 @@ function viewTienda(el) {
         ? `Conectado${cfg.sincronizadoAt ? ` · ${cfg.subidos || 0} productos en WhatsApp · actualizado ${fmtDT(cfg.sincronizadoAt)}` : " · aún sin productos subidos"}${cfg.sinFotoOPrecio ? ` · ${cfg.sinFotoOPrecio} sin foto o precio no se suben` : ""}`
         : "Conéctalo para que tus productos aparezcan en el perfil de WhatsApp y la gente pueda pedir desde ahí."}</small>
         ${cfg.error ? `<small class="shop-err">Meta respondió: ${esc(cfg.error)}</small>` : ""}</div>
-      ${cfg.catalogId ? `<button class="btn primary" id="shopSync">Subir productos a WhatsApp</button>` : `<button class="btn primary" id="shopConn">Conectar catálogo</button>`}
+      ${cfg.catalogId ? `<button class="btn primary" id="shopSync">Subir productos a WhatsApp</button>` : `<button class="btn" id="shopConnId">Ya tengo un catálogo</button><button class="btn primary" id="shopConn">Conectar catálogo</button>`}
     </div>` : ""}
     <div class="toolbar"><input class="in" id="shopQ" placeholder="Buscar producto" value="${esc(S.shopQ || "")}" style="max-width:320px"><span class="spacer"></span><span class="muted tabnum">${list.length} ${list.length === 1 ? "producto" : "productos"}</span></div>
     ${shown.length ? `<div class="shop-grid">${shown.map(p => `<button class="shop-card ${p.active === false ? "off" : ""}" data-prod="${p.id}">
@@ -4121,6 +4121,11 @@ function viewTienda(el) {
   const call = async (btn, accion, ok) => { btn.disabled = true; const t = btn.textContent; btn.textContent = "Conectando con Meta…";
     try { const r = await fb.call("tienda", { accion }); toast(ok(r)); } catch (e) { toast("Meta no lo permitió: " + errMsg(e)); } finally { btn.disabled = false; btn.textContent = t; } };
   if ($("#shopConn")) $("#shopConn").onclick = e => call(e.currentTarget, "conectar", () => "Catálogo conectado a tu WhatsApp");
+  if ($("#shopConnId")) $("#shopConnId").onclick = async e => {
+    const id = (prompt("Pega el identificador del catálogo (en Meta › Administrador de ventas › Catálogo › Configuración, son solo números):") || "").replace(/\D/g, "");
+    if (!id) return; const btn = e.currentTarget; btn.disabled = true;
+    try { await fb.call("tienda", { accion: "conectar", catalogId: id }); toast("Catálogo conectado a tu WhatsApp"); } catch (er) { toast("Meta no lo permitió: " + errMsg(er)); } finally { btn.disabled = false; }
+  };
   if ($("#shopSync")) $("#shopSync").onclick = e => call(e.currentTarget, "sincronizar", r => `Listo: ${r.subidos} en WhatsApp${r.quitados ? `, ${r.quitados} quitados` : ""}${r.omitidos ? ` · ${r.omitidos} sin foto o precio` : ""}`);
 }
 function openProducto(id) {
@@ -4180,8 +4185,8 @@ function viewFacturacion(el) {
     <div class="bill-tiles">
       <div class="bill-tile in"><small>Recibido en ${esc(monthName)}</small><b class="tabnum">${money(paid)}</b><span>${pays.filter(x => x.estado !== "pendiente").length} pagos</span></div>
       <div class="bill-tile"><small>Por cobrar</small><b class="tabnum">${money(pend)}</b><span>${pays.filter(x => x.estado === "pendiente").length} pendientes</span></div>
-      <div class="bill-tile out"><small>Costo de WhatsApp</small><b class="tabnum">${costTotal == null ? (cost && cost.error ? "—" : "…") : money(costTotal)}</b><span>${cost && !cost.error ? `${cost.mensajes} mensajes cobrados` : cost && cost.error ? "No se pudo consultar" : "Consultando a Meta…"}</span></div>
-      <div class="bill-tile net"><small>Balance del mes</small><b class="tabnum">${money(paid - (costTotal || 0))}</b><span>recibido − WhatsApp</span></div>
+      <div class="bill-tile out"><small>Costo de WhatsApp</small><b class="tabnum">${costTotal == null ? (cost && cost.error ? "—" : "…") : money(Math.round(costTotal))}</b><span>${cost && !cost.error ? `${cost.mensajes} mensajes cobrados` : cost && cost.error ? "No se pudo consultar" : "Consultando a Meta…"}</span></div>
+      <div class="bill-tile net"><small>Balance del mes</small><b class="tabnum">${money(Math.round(paid - (costTotal || 0)))}</b><span>recibido − WhatsApp</span></div>
     </div>
     <div class="segctl" style="margin:4px 0 12px"><button data-btab="ingresos" class="${tab === "ingresos" ? "on" : ""}">Ingresos</button><button data-btab="costos" class="${tab === "costos" ? "on" : ""}">Costos de WhatsApp</button></div>
     ${tab === "ingresos" ? (pays.length ? `<div class="card" style="padding:0;overflow:auto"><table class="t"><thead><tr><th>Fecha</th><th>Persona</th><th>Concepto</th><th>Método</th><th>Estado</th><th style="text-align:right">Monto</th></tr></thead><tbody>
@@ -4193,7 +4198,7 @@ function viewFacturacion(el) {
       : cost.dias.length ? `<div class="card" style="padding:0;overflow:auto"><table class="t"><thead><tr><th>Día</th><th>Tipo de mensaje</th><th style="text-align:right">Mensajes</th><th style="text-align:right">Costo</th></tr></thead><tbody>
         ${cost.dias.map(d => `<tr><td class="tabnum">${new Date(d.dia + "T12:00").toLocaleDateString("es-CO", { weekday: "short", day: "numeric", month: "short" })}</td>
           <td>${Object.entries(d.porTipo).map(([k, v]) => `<span class="tag ${k === "marketing" ? "k-purple" : k === "utility" ? "k-blue" : "k-gray"}">${esc(COST_CAT[k] || k)} · ${v.mensajes}</span>`).join(" ")}</td>
-          <td class="tabnum" style="text-align:right">${d.mensajes}</td><td class="tabnum" style="text-align:right"><b>${money(d.costo)}</b></td></tr>`).join("")}</tbody></table></div>
+          <td class="tabnum" style="text-align:right">${d.mensajes}</td><td class="tabnum" style="text-align:right"><b>${money(Math.round(d.costo))}</b></td></tr>`).join("")}</tbody></table></div>
         <p class="muted" style="font-size:12.5px;margin-top:8px">Valores en ${esc(cost.moneda)}, según Meta (pueden tardar unas horas en aparecer). Responder dentro de las 24 h de que alguien te escribe es gratis; se cobran las plantillas, sobre todo las de marketing (campañas).</p>`
       : `<div class="empty"><p><b>Sin cobros de WhatsApp en ${esc(monthName)}.</b> Responder dentro de las 24 h es gratis; solo se cobran las plantillas.</p></div>`}
   </div>`;

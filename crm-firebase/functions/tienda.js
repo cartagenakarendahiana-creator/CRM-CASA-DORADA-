@@ -75,9 +75,9 @@ module.exports = function tienda({ db, admin, bucketName, GRAPH, fetchFn = (...a
   }
 
   // Catálogo de WhatsApp: si no hay uno, se crea en el portfolio dueño de la cuenta y se conecta al número
-  async function conectarCatalogo({ token, waba, phoneId }) {
+  async function conectarCatalogo({ token, waba, phoneId, catalogId: dado }) {
     const cfg = (await db.doc("settings/tienda").get()).data() || {};
-    let catalogId = cfg.catalogId;
+    let catalogId = dado || cfg.catalogId; // dado: un catálogo que ya creaste en el Administrador de ventas de Meta
     if (!catalogId) {
       const ob = await graph("GET", `${waba}?fields=owner_business_info`, token);
       const biz = ob.owner_business_info && ob.owner_business_info.id;

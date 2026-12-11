@@ -605,10 +605,10 @@ exports.tienda = onCall({ region: REGION, invoker: "public", secrets: [WA_TOKEN]
       const hasta = Math.min(Number(d.hasta) || Date.now(), Date.now()), desde = Math.max(Number(d.desde) || hasta - 30 * DAY, hasta - 92 * DAY);
       return await TIENDA.costos({ token: WA_TOKEN.value(), waba: WA_WABA_ID.value(), desde, hasta });
     }
-    if (d.accion === "conectar") return await TIENDA.conectarCatalogo({ token: WA_TOKEN.value(), waba: WA_WABA_ID.value(), phoneId: WA_PHONE_ID.value() });
+    if (d.accion === "conectar") return await TIENDA.conectarCatalogo({ token: WA_TOKEN.value(), waba: WA_WABA_ID.value(), phoneId: WA_PHONE_ID.value(), catalogId: /^\d{6,25}$/.test(String(d.catalogId || "")) ? String(d.catalogId) : "" });
     if (d.accion === "sincronizar") return await TIENDA.sincronizar({ token: WA_TOKEN.value() });
   } catch (e) {
-    if (d.accion === "conectar" || d.accion === "sincronizar") await db.doc("settings/tienda").set({ error: String(e.message).slice(0, 300), errorAt: Date.now() }, { merge: true });
+    if (d.accion === "conectar" || d.accion === "sincronizar") await db.doc("settings/tienda").set({ error: (/permission/i.test(e.message) ? "Falta el permiso de catálogos (catalog_management) en el token de WhatsApp. " : "") + String(e.message).slice(0, 300), errorAt: Date.now() }, { merge: true });
     throw new HttpsError("failed-precondition", e.message);
   }
   throw new HttpsError("invalid-argument", "Acción desconocida.");
