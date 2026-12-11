@@ -4216,11 +4216,11 @@ function viewFacturacion(el) {
   const monthName = new Date(a).toLocaleDateString("es-CO", { month: "long", year: "numeric" });
   const people = new Set(paidL.map(x => x.contactId || x.contactName)).size;
   const tiles = `<div class="bill-tiles">
-    <div class="bill-tile in"><small>Recibido</small><b class="tabnum">${money(paid)}</b><span>${paidL.length} pagos · ${people} ${people === 1 ? "persona" : "personas"}${paidL.length ? ` · promedio ${money(Math.round(paid / paidL.length))}` : ""}</span>${delta(paid, prevPaid)}</div>
+    <div class="bill-tile t-in"><small>Recibido</small><b class="tabnum">${money(paid)}</b><span>${paidL.length} pagos · ${people} ${people === 1 ? "persona" : "personas"}${paidL.length ? ` · promedio ${money(Math.round(paid / paidL.length))}` : ""}</span>${delta(paid, prevPaid)}</div>
     <div class="bill-tile"><small>Por cobrar</small><b class="tabnum">${money(pend)}</b><span>${pendL.length} ${pendL.length === 1 ? "pago pendiente" : "pagos pendientes"}</span></div>
-    <div class="bill-tile out"><small>Costo de WhatsApp</small><b class="tabnum">${costTotal == null ? (cost && cost.error ? "—" : "…") : money(costTotal)}</b>
+    <div class="bill-tile t-out"><small>Costo de WhatsApp</small><b class="tabnum">${costTotal == null ? (cost && cost.error ? "—" : "…") : money(costTotal)}</b>
       <span>${okC ? `${cost.mensajes - (cost.gratis || 0)} cobrados · ${cost.gratis || 0} gratis` : cost && cost.error ? "No se pudo consultar" : "Consultando a Meta…"}</span>${okC && prevCost && !prevCost.error ? delta(cost.total, prevCost.total) : ""}</div>
-    <div class="bill-tile net"><small>Balance del mes</small><b class="tabnum">${money(Math.round(paid - (costTotal || 0)))}</b><span>recibido − WhatsApp${paid && costTotal ? ` · WhatsApp = ${bpct(costTotal, paid)}% de lo recibido` : ""}</span></div>
+    <div class="bill-tile net"><small>Balance del mes</small><b class="tabnum">${money(Math.round(paid - (costTotal || 0)))}</b><span>recibido − WhatsApp${paid && costTotal ? ` · WhatsApp = ${costTotal / paid < .01 ? "menos del 1" : bpct(costTotal, paid)}% de lo recibido` : ""}</span></div>
   </div>`;
   // Resumen
   const weeks = [1, 2, 3, 4, 5].map(w => { const from = new Date(a); from.setDate(1 + (w - 1) * 7); const to = new Date(a); to.setDate(Math.min(w * 7, new Date(b - 1).getDate())); return { w, from, to }; }).filter(x => x.from.getTime() < b);
@@ -4234,8 +4234,8 @@ function viewFacturacion(el) {
   const resumen = `<div class="bill-grid">
     <div class="card bill-card"><h3>Ingresos por concepto</h3>${barRows(groupSum(paidL, x => x.concepto || payProduct(x)), paid)}</div>
     <div class="card bill-card"><h3>Por método de pago</h3>${barRows(groupSum(paidL, x => x.metodo), paid)}</div>
-    <div class="card bill-card"><h3>Semana a semana</h3><div class="wk-legend"><span class="in">Recibido</span><span class="out">WhatsApp</span></div>
-      ${weekRows.map(r => `<div class="wk-r"><span class="wk-l">${r.lbl}</span><div class="wk-b"><i class="in" style="width:${bpct(r.inc, wMax)}%"></i><i class="out" style="width:${bpct(r.cst, wMax)}%"></i></div><span class="tabnum wk-v">${money(r.inc)}<small>${okC ? money(Math.round(r.cst)) : "…"}</small></span></div>`).join("")}</div>
+    <div class="card bill-card"><h3>Semana a semana</h3><div class="wk-legend"><span class="wi">Recibido</span><span class="wo">WhatsApp</span></div>
+      ${weekRows.map(r => `<div class="wk-r"><span class="wk-l">${r.lbl}</span><div class="wk-b"><i class="wi" style="width:${bpct(r.inc, wMax)}%"></i><i class="wo" style="width:${bpct(r.cst, wMax)}%"></i></div><span class="tabnum wk-v">${money(r.inc)}<small>${okC ? money(Math.round(r.cst)) : "…"}</small></span></div>`).join("")}</div>
     <div class="card bill-card"><h3>Lo que cobró WhatsApp</h3>${okC ? (cats.length ? `<table class="t mini"><thead><tr><th>Tipo</th><th class="r">Mensajes</th><th class="r">Gratis</th><th class="r">Costo</th><th class="r">c/u</th></tr></thead><tbody>
       ${cats.map(([k, v]) => `<tr><td><b>${esc(COST_CAT[k] || k)}</b><small class="muted d">${esc(COST_HELP[k] || "")}</small></td><td class="r tabnum">${v.mensajes}</td><td class="r tabnum">${v.gratis || 0}</td><td class="r tabnum"><b>${money(Math.round(v.costo))}</b></td><td class="r tabnum muted">${v.mensajes - (v.gratis || 0) ? money(Math.round(v.costo / (v.mensajes - (v.gratis || 0)))) : "—"}</td></tr>`).join("")}</tbody></table>` : '<p class="muted bar-empty">Sin mensajes cobrados.</p>') : `<p class="muted bar-empty">${cost && cost.error ? esc(cost.error) : "Consultando a Meta…"}</p>`}</div>
     <div class="card bill-card"><h3>Quiénes aportaron más</h3>${barRows(groupSum(paidL, x => x.contactName).slice(0, 6), paid)}</div>
