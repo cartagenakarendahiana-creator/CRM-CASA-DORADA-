@@ -1973,3 +1973,11 @@ h2.sec-t+.chgrid,.wapanel+h2.sec-t{margin-top:26px}
   :root[data-mode="dcd"] .side-mini .side-user{flex-direction:column;gap:6px;padding:10px 6px;margin:8px}
   :root[data-mode="dcd"] .side-mini .side-user .who{display:none}
 }
+:root[data-mode="dcd"] .side-toggle .ico{transform:rotate(180deg)}
+@media (min-width:861px){
+  :root[data-mode="dcd"] .side-mini .side-toggle .ico{transform:none}
+  :root[data-mode="dcd"] .side-mini .nav{overflow:auto;flex:1;min-height:0}
+  :root[data-mode="dcd"] .side-mini .side-user{padding:8px 6px;gap:4px}
+  :root[data-mode="dcd"] .side-mini .side-user #soundBtn,:root[data-mode="dcd"] .side-mini .side-user #pushBtn{display:none}
+  :root[data-mode="dcd"] .side-mini .side-user .acc-btn{padding:0;justify-content:center}
+}
