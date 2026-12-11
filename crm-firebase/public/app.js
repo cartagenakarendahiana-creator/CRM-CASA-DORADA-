@@ -1882,7 +1882,7 @@ const fmtWa = t => esc(t).replace(WA_MARK, (m, pre, k, x) => `${pre}<${{ "*": "b
 const stripWa = t => String(t || "").replace(WA_MARK, "$1$3");
 function bubble(m, tail = true, withDate = true) {
   const t = `<span class="bt">${m.ts ? (withDate ? fmtDT(m.ts) : fmtTime(m.ts)) : ""}${m.dir === "out" ? ticks(m.status) : ""}</span>`;
-  if (m.dir === "note") return `<div class="bubble note"><small class="bw">Nota interna${m.byName ? " · " + esc(m.byName) : ""}</small><span class="btx">${esc(m.text)}</span>${t}</div>`;
+  if (m.dir === "note") return `<div class="bubble note"><small class="bw">Nota interna${m.byName ? " · " + esc(m.byName) : ""}</small><span class="btx">${esc(m.text).replace(/\n[ \t]*\n\s*/g, '<span class="pg"></span>')}</span>${t}</div>`;
   const out = m.dir === "out";
   const who = out ? `<small class="bw${m.ai || isAiName(m.byName) ? " ai" : ""}">${esc(m.byName || "Equipo")}</small>` : "";
   const pic = m.document && /^https:\/\//.test(m.document.url) ? `<a class="bdoc pdf" href="${esc(m.document.url)}" target="_blank" rel="noopener"><span class="pdf-ic">PDF</span><span>${esc(m.document.filename || "Documento")}</span></a>`
@@ -1891,7 +1891,7 @@ function bubble(m, tail = true, withDate = true) {
   let txt = pic && m.media ? String(m.text || "").replace(/^\[(Imagen|Audio|Nota de voz|Video|Documento|Sticker)\]\s*/, "") : m.text;
   if (pic && m.media && txt.trim() === String(m.media.filename || "").trim()) txt = "";
   const rate = out && m.id && (m.ai || isAiName(m.byName)) && txt ? `<span class="rate" aria-label="Calificar la respuesta">${[[1, "👍", "Buena respuesta"], [-1, "👎", "Mala respuesta"]].map(([v, e, l]) => `<button type="button" class="${m.rating && m.rating.v === v ? "on" : ""}" data-rv="${v}" data-mid="${esc(m.id)}" title="${l}" aria-label="${l}">${e}</button>`).join("")}</span>` : "";
-  return `<div class="bubble ${out ? "out" : "in"}${tail ? " tail" : ""}${pic ? " has-img" : ""}">${tail ? who : ""}${pic}${txt ? `<span class="btx">${fmtWa(txt)}</span>` : ""}${t}${rate}${m.status === "failed" ? `<span class="bfail">⚠ No se entregó${m.error ? ": " + esc(failText(m.error)) : ""}</span>` : ""}</div>`;
+  return `<div class="bubble ${out ? "out" : "in"}${tail ? " tail" : ""}${pic ? " has-img" : ""}">${tail ? who : ""}${pic}${txt ? `<span class="btx">${fmtWa(txt).replace(/\n[ \t]*\n\s*/g, '<span class="pg"></span>')}</span>` : ""}${t}${rate}${m.status === "failed" ? `<span class="bfail">⚠ No se entregó${m.error ? ": " + esc(failText(m.error)) : ""}</span>` : ""}</div>`;
 }
 // Motivo de un mensaje no entregado, en palabras simples
 function failText(e) {

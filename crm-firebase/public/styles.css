@@ -1640,3 +1640,29 @@ h2.sec-t+.chgrid,.wapanel+h2.sec-t{margin-top:26px}
 :root[data-mode="dcd"] .qr-add{display:flex;gap:8px;padding:12px 14px}
 @media (max-width:600px){:root[data-mode="dcd"] .qr-row{grid-template-columns:1fr auto}:root[data-mode="dcd"] .qr-row textarea{grid-column:1/-1;grid-row:2}}
 :root[data-mode="dcd"] .wpf{display:grid;gap:10px;max-width:620px}
+
+/* ===== Chat compacto (como WhatsApp Web) ===== */
+:root[data-mode="dcd"] .chat{grid-template-columns:310px 1fr 250px}
+@media (max-width:1280px){:root[data-mode="dcd"] .chat{grid-template-columns:300px 1fr}}
+@media (max-width:860px){:root[data-mode="dcd"] .chat{grid-template-columns:1fr}}
+:root[data-mode="dcd"] .chat-list .conv{padding-top:7px;padding-bottom:7px;gap:10px}
+:root[data-mode="dcd"] .chat-list .conv .avatar{width:38px;height:38px;font-size:15px}
+:root[data-mode="dcd"] .chat-top{padding-top:7px;padding-bottom:7px}
+:root[data-mode="dcd"] .chat-top .avatar{width:36px;height:36px}
+:root[data-mode="dcd"] .msgs{padding:10px clamp(14px,4%,48px) 8px}
+:root[data-mode="dcd"] .bubble{max-width:min(640px,78%);padding:5px 9px 6px;font-size:13.6px;line-height:1.36}
+:root[data-mode="dcd"] .bubble.tail{margin-top:6px}
+:root[data-mode="dcd"] .bubble .bw{font-size:12px;margin-bottom:1px}
+:root[data-mode="dcd"] .btx .pg{display:block;height:6px}
+:root[data-mode="dcd"] .bubble .rate{position:absolute;right:6px;bottom:-11px;margin:0;opacity:0;transition:opacity .15s;background:var(--bg);border-radius:10px;box-shadow:0 1px 3px rgba(0,0,0,.12);z-index:1}
+:root[data-mode="dcd"] .bubble:hover .rate,:root[data-mode="dcd"] .bubble .rate:has(.on){opacity:1}
+:root[data-mode="dcd"] .daychip{margin:8px auto 4px;padding:3px 10px;font-size:11.5px}
+:root[data-mode="dcd"] .composer{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;padding:7px 12px 8px}
+:root[data-mode="dcd"] .composer > .row:not(.note-row){flex:1 1 100%}
+:root[data-mode="dcd"] .composer > .cp-row{flex:0 1 auto}
+:root[data-mode="dcd"] .composer > .note-row{flex:1 1 240px}
+:root[data-mode="dcd"] .composer > small,:root[data-mode="dcd"] .composer > .cp-sugs{flex:1 1 100%}
+:root[data-mode="dcd"] .composer .cp-row .btn.sm,:root[data-mode="dcd"] .composer .note-row .btn.sm{height:28px;padding:0 10px;font-size:12.5px}
+:root[data-mode="dcd"] .composer .cp-row .in.sm{height:28px;font-size:12.5px}
+:root[data-mode="dcd"] .composer .note-row .in{padding:4px 12px;font-size:12.5px;height:28px}
+:root[data-mode="dcd"] .composer #ctext{padding-top:8px;padding-bottom:8px;min-height:38px}
