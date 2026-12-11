@@ -444,7 +444,7 @@ const go = (v, id) => { location.hash = v + (id ? "/" + id : ""); };
 
 // ======================= Estructura =======================
 // "Ajustes" arranca cerrado (se usa poco) salvo que estés en una de sus páginas; los demás, abiertos
-const navClosed = g => { const grp = NAV.find(x => x[0] === g); if (grp && grp[1].some(([k]) => navOn(k))) return false; try { const v = localStorage.getItem("crm-nav-" + g); return v === null ? g === "Ajustes" : v === "1"; } catch { return false; } };
+const navClosed = g => { const grp = NAV.find(x => x[0] === g); if (grp && grp[1].some(([k]) => navOn(k))) return false; try { const v = localStorage.getItem("crm-nav2-" + g); return v === null ? g === "Ajustes" : v === "1"; } catch { return false; } };
 // Páginas que viven dentro de otra sección del menú
 const NAV_ALIAS = { canales: "integraciones", conectores: "integraciones", apps: "integraciones", formularios: "integraciones", captacion: "integraciones" };
 const navOn = k => S.view === k || NAV_ALIAS[S.view] === k;
@@ -491,7 +491,7 @@ function renderShell() {
   if ($("#pushX")) $("#pushX").onclick = () => { try { localStorage.setItem("crm-push-dismiss", String(Date.now())); } catch { } renderShell(); };
   initPush();
   $("#myAcc").onclick = () => { $("#side").classList.remove("open"); openAccount(); };
-  $$("[data-grp]").forEach(b => b.onclick = () => { const k = "crm-nav-" + b.dataset.grp; try { localStorage.setItem(k, navClosed(b.dataset.grp) ? "0" : "1"); } catch { } renderShell(); });
+  $$("[data-grp]").forEach(b => b.onclick = () => { const k = "crm-nav2-" + b.dataset.grp; try { localStorage.setItem(k, navClosed(b.dataset.grp) ? "0" : "1"); } catch { } renderShell(); });
   $("#menuBtn").onclick = () => $("#side").classList.toggle("open");
   $("#gsearch").oninput = e => { S.search = e.target.value; if (S.view !== "contactos") go("contactos"); else renderShell(); };
   const views = { hoy: viewHoy, conv: viewConv, embudo: viewEmbudo, contactos: viewContactos, cotizaciones: viewCotizaciones,
