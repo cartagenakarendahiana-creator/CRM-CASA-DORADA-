@@ -1669,3 +1669,5 @@ h2.sec-t+.chgrid,.wapanel+h2.sec-t{margin-top:26px}
 :root[data-mode="dcd"] .composer #ctext{padding-top:8px;padding-bottom:8px;min-height:38px}
 :root[data-mode="dcd"] .composer .cp-row .in.sm{max-width:128px}
 :root[data-mode="dcd"] .composer > .note-row{flex-basis:200px}
+:root[data-mode="dcd"] .composer #cpTone{width:124px!important;max-width:124px;flex:none}
+:root[data-mode="dcd"] .composer .note-row #cnote{flex:1 1 auto;min-width:90px;width:auto}
