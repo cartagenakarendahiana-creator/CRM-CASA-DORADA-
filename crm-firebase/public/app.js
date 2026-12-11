@@ -2087,7 +2087,7 @@ function viewConv(el) {
           ${waLink(c.phone) ? `<button class="send" id="cwa" aria-label="Abrir en WhatsApp" title="Abrir en WhatsApp">${icon("send")}</button>` : ""}</div>` : ""}
         ${!canSend(c) && chOf(c) !== "whatsapp" ? `<small class="muted">${CHN[chOf(c)].label} no está conectado. ${isAdmin() ? 'Conéctalo en <a href="#canales">Canales</a>.' : "Pídele a la administradora que lo conecte."}</small>` : ""}
         ${(canSend(c) && w.open) || (!canSend(c) && chOf(c) === "whatsapp") ? copilotRow(c) : ""}
-        <div class="row note-row"><input class="in" id="cnote" placeholder="Nota interna: el cliente no la ve"><button class="btn sm" id="cnotebtn">Guardar nota</button></div>
+        <div class="row note-row"><input class="in" id="cnote" placeholder="Nota interna (el cliente no la ve)"><button class="btn sm" id="cnotebtn">Guardar nota</button></div>
       </div>` : `<div class="empty" style="margin:auto">Elige una conversación.</div>`}</div>
     ${c ? `<aside class="chat-info">${contactSummary(c)}</aside>` : ""}</div>`;
   $("#convQ").oninput = e => { S.convQ = e.target.value; renderShell(); };
