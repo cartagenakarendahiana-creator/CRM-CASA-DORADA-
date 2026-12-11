@@ -4195,6 +4195,7 @@ function drawBillChart() {
   if (C.loading || C.error) { box.innerHTML = `<div class="bchart-msg">${C.error ? "No se pudo consultar a Meta: " + esc(C.error) : "Consultando a Meta…"}</div>`; if (lg) lg.innerHTML = ""; if (tb) tb.innerHTML = ""; return; }
   const W = Math.max(280, box.clientWidth), H = 230, L = 58, R = 8, T = 12, B = 26, pw = W - L - R, ph = H - T - B;
   const sums = C.data.map(d => d.vals.reduce((s, v) => s + v, 0)), max = Math.max(...sums);
+  if (!max) { box.innerHTML = `<div class="bchart-msg">${C.series[0] && C.series[0].k === "Recibido" ? "Aún no hay ingresos pagados este mes. Cuando registres un pago, aparecerá aquí día por día." : "Sin datos de Meta para este mes."}</div>`; if (lg) lg.innerHTML = ""; if (tb) tb.innerHTML = ""; return; }
   const isMoney = C.series[0] && C.series[0].k !== "Cobrados";
   const step = (() => { if (!max) return 1; const raw = max / 3, p = Math.pow(10, Math.floor(Math.log10(raw))); return [1, 2, 2.5, 5, 10].map(m => m * p).find(m => m >= raw); })();
   const top = Math.max(step * 3, step * Math.ceil(max / step)), y = v => T + ph - v / top * ph, slot = pw / C.data.length, bw = Math.max(3, Math.min(22, slot * .62));

@@ -1866,3 +1866,8 @@ h2.sec-t+.chgrid,.wapanel+h2.sec-t{margin-top:26px}
 :root[data-mode="dcd"] .tag.k-gold,:root[data-mode="dcd"] .tag.k-yellow{background:#f6efe1;color:#7d5f25}
 :root[data-mode="dcd"] .ch-tabs button{border-color:#e2e2e6;color:#55555c;background:#fff}
 :root[data-mode="dcd"] .ch-tabs button.on{background:#121214;border-color:#121214;color:#f1d9a8}
+:root[data-mode="dcd"] .col{background:#ececee!important;background-image:none!important;border-top:3px solid #d6d6db!important;border-radius:12px}
+:root[data-mode="dcd"] .col:first-child{border-top-color:var(--dcd-gold)!important}
+:root[data-mode="dcd"] .kchips button{background:#fff;border-color:#e2e2e6;color:#3b3b42}
+:root[data-mode="dcd"] .kchips button.on{background:#121214!important;border-color:#121214!important;color:#f1d9a8!important}
+:root[data-mode="dcd"] .kchips button.on span{color:#f1d9a8!important}
