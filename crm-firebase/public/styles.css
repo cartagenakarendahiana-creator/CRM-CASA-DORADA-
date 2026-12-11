@@ -1871,3 +1871,6 @@ h2.sec-t+.chgrid,.wapanel+h2.sec-t{margin-top:26px}
 :root[data-mode="dcd"] .kchips button{background:#fff;border-color:#e2e2e6;color:#3b3b42}
 :root[data-mode="dcd"] .kchips button.on{background:#121214!important;border-color:#121214!important;color:#f1d9a8!important}
 :root[data-mode="dcd"] .kchips button.on span{color:#f1d9a8!important}
+:root[data-mode="dcd"] .empty{background:#fff!important;background-image:none!important;border:1px dashed #d9d9de!important;color:#55555c}
+:root[data-mode="dcd"] .empty b{color:#16161a}
+:root[data-mode="dcd"] .nav .sub button.on,:root[data-mode="dcd"] .nav-sub button.on{background:rgba(255,255,255,.06);box-shadow:inset 2px 0 0 var(--dcd-gold-2);border-color:transparent}
