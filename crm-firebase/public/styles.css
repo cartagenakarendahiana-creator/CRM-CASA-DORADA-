@@ -1981,3 +1981,6 @@ h2.sec-t+.chgrid,.wapanel+h2.sec-t{margin-top:26px}
   :root[data-mode="dcd"] .side-mini .side-user #soundBtn,:root[data-mode="dcd"] .side-mini .side-user #pushBtn{display:none}
   :root[data-mode="dcd"] .side-mini .side-user .acc-btn{padding:0;justify-content:center}
 }
+
+/* Las burbujas nunca se aplastan: el texto siempre queda dentro */
+.msgs>*{flex-shrink:0}
