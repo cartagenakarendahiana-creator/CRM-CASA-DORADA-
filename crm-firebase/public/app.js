@@ -53,6 +53,7 @@ async function copy(text) {
 const errMsg = e => (e && (e.message || e.code)) || String(e);
 
 const ICONS = {
+  inicio: '<path d="M3 11l9-7 9 7"/><path d="M5 10v10h5v-6h4v6h5V10"/>',
   clip: '<path d="M21 11.5l-8.6 8.6a5.5 5.5 0 0 1-7.8-7.8l8.6-8.6a3.7 3.7 0 0 1 5.2 5.2l-8.6 8.6a1.8 1.8 0 0 1-2.6-2.6l7.9-7.9"/>',
   rapida: '<path d="M13 3L5 13h6l-1 8 8-10h-6z"/>',
   respuestas: '<path d="M13 3L5 13h6l-1 8 8-10h-6z"/>',
@@ -439,13 +440,13 @@ function startData() {
   S.unsubs.push(fb.watchDoc("settings/pipelines", d => { S.pipes = (d && d.list) || []; seedPipes(d); scheduleRender(); }, () => { S.pipes = []; }));
   window.addEventListener("hashchange", route);
   route();
-  setInterval(() => { if (S.view === "hoy" && !document.hidden) scheduleRender(); }, 60000);
+  setInterval(() => { if ((S.view === "hoy" || S.view === "inicio") && !document.hidden) scheduleRender(); }, 60000);
 }
 let rq = false;
 function scheduleRender() { if (S.dragging) { S.pendingRender = true; return; } if (rq) return; rq = true; requestAnimationFrame(() => { rq = false; renderShell(); }); }
 function route() {
-  const [v, id] = (location.hash.slice(1) || "hoy").split("/");
-  S.view = v || "hoy";
+  const [v, id] = (location.hash.slice(1) || "inicio").split("/");
+  S.view = v || "inicio";
   if (!canView(S.view)) { S.view = "hoy"; history.replaceState(null, "", "#hoy"); }
   if (S.view === "conv") S.convSel = id || S.convSel;
   if (S.view === "hoy" && id) S.sel = id;
@@ -461,7 +462,7 @@ const NAV_ALIAS = { canales: "integraciones", conectores: "integraciones", apps:
 const navOn = k => S.view === k || NAV_ALIAS[S.view] === k;
 const NAV = [
   // Menú de Días con Dios: arriba lo del día a día; Formularios y Comentarios y web siguen existiendo pero no se muestran (no se usan)
-  [null, [["hoy", "Hoy"], ["conv", "Conversaciones"], ["embudo", "Embudo"], ["contactos", "Contactos"], ["agenda", "Agenda"]]],
+  [null, [["inicio", "Inicio"], ["hoy", "Hoy"], ["conv", "Conversaciones"], ["embudo", "Embudo"], ["contactos", "Contactos"], ["agenda", "Agenda"]]],
   ["Comunidad", [["campanas", "Campañas"], ["segmentos", "Segmentos"], ["plantillas", "Plantillas"]]],
   ["Tienda", [["tienda", "Productos"], ["facturacion", "Facturación"]]],
   ["Ajustes", [["respuestas", "Respuestas rápidas"], ["asesora", "Asistente virtual"], ["calificaciones", "Calidad del asistente"], ["automatizaciones", "Automatizaciones"], ["equipo", "Equipo"], ["integraciones", "Integraciones"], ["importar", "Importar Excel"], ["exportar", "Exportar Excel"]]],
@@ -506,7 +507,7 @@ function renderShell() {
   $$("[data-grp]").forEach(b => b.onclick = () => { const k = "crm-nav2-" + b.dataset.grp; try { localStorage.setItem(k, navClosed(b.dataset.grp) ? "0" : "1"); } catch { } renderShell(); });
   $("#menuBtn").onclick = () => $("#side").classList.toggle("open");
   $("#gsearch").oninput = e => { S.search = e.target.value; if (S.view !== "contactos") go("contactos"); else renderShell(); };
-  const views = { hoy: viewHoy, conv: viewConv, embudo: viewEmbudo, contactos: viewContactos, cotizaciones: viewCotizaciones,
+  const views = { inicio: viewInicio, hoy: viewHoy, conv: viewConv, embudo: viewEmbudo, contactos: viewContactos, cotizaciones: viewCotizaciones,
     tienda: viewTienda, facturacion: viewFacturacion, respuestas: viewRespuestas, pedidos: viewPedidos, agenda: viewAgenda, reposicion: viewReposicion, metricas: viewMetricas, anuncios: viewAnuncios, captacion: viewCaptacion, carritos: viewCarritos, listas: viewListas, segmentos: viewSegmentos, calificaciones: viewCalificaciones, lineabase: viewLineaBase, ventacruzada: viewVentaCruzada, cartera: viewCartera, oportunidades: viewOportunidades, exportar: viewExportar, productos: viewProductos, plantillas: viewPlantillas, asesora: viewAsesora, canales: viewCanales, integraciones: viewIntegraciones, conectores: viewConectores, apps: viewApps, formularios: viewFormularios, automatizaciones: viewAutomatizaciones, campanas: viewCampanas, promociones: viewPromociones, equipo: viewEquipo, importar: viewImportar };
   (views[S.view] || viewHoy)($("#view"));
   hydrateMedia($("#view")); // fotos y audios de los clientes (Hoy, Conversaciones)
@@ -4467,4 +4468,64 @@ function waProfileForm() {
       <div><label class="lb" for="wpWeb2">Otro enlace</label><input class="in" id="wpWeb2" type="url" value="${esc(web[1] || "")}" placeholder="https://diascondios.web.app/tienda.html"></div></div>
     <div class="chrow"><small class="muted" style="flex:1">Es lo que ve la gente al tocar tu nombre en WhatsApp. El nombre visible se cambia en Meta.</small><button class="btn primary" id="wpfok" ${loaded ? "" : "disabled"}>Guardar perfil</button></div>
   </form>`;
+}
+
+
+// ======================= Inicio: tablero del día (paneles flotantes) =======================
+// Línea suave con área para las tarjetas de cifras (una sola serie, sin ejes)
+function sparkSvg(vals, label) {
+  const W = 260, H = 56, max = Math.max(1, ...vals), n = vals.length;
+  const pts = vals.map((v, i) => [n > 1 ? i / (n - 1) * W : W / 2, H - 6 - v / max * (H - 14)]);
+  const line = pts.map((p, i) => (i ? "L" : "M") + p[0].toFixed(1) + " " + p[1].toFixed(1)).join(" ");
+  return `<svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="${esc(label)}"><defs><linearGradient id="spg" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#c9a45c" stop-opacity=".32"/><stop offset="1" stop-color="#c9a45c" stop-opacity="0"/></linearGradient></defs>
+    <path d="${line} L${W} ${H} L0 ${H} Z" fill="url(#spg)"/><path d="${line}" fill="none" stroke="#b28c4b" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>`;
+}
+function viewInicio(el) {
+  const now = Date.now(), DAY = 864e5, t0 = new Date(); t0.setHours(0, 0, 0, 0);
+  const items = allTasks(), open = items.filter(i => i.win.open);
+  const first = (S.me.name || "").split(" ")[0], h = new Date().getHours();
+  const hello = h < 12 ? "Buenos días" : h < 19 ? "Buenas tardes" : "Buenas noches";
+  const fmtDay = t0.toLocaleDateString("es-CO", { weekday: "long", day: "numeric", month: "long" });
+  // Personas que escribieron: últimos 7 días contra los 7 anteriores (según su último mensaje)
+  const wrote = S.contacts.filter(c => c.lastInboundAt);
+  const week = wrote.filter(c => c.lastInboundAt >= now - 7 * DAY).length, prevWeek = wrote.filter(c => c.lastInboundAt < now - 7 * DAY && c.lastInboundAt >= now - 14 * DAY).length;
+  const days14 = Array.from({ length: 14 }, (_, i) => { const a = t0.getTime() - (13 - i) * DAY; return wrote.filter(c => c.lastInboundAt >= a && c.lastInboundAt < a + DAY).length; });
+  const dw = prevWeek ? Math.round((week - prevWeek) / prevWeek * 100) : null;
+  // Dinero del mes (Facturación)
+  const ym = todayIso().slice(0, 7), [ma] = monthRange(ym), pays = (S.pagos || []).filter(x => (x.fecha || 0) >= ma);
+  const paid = pays.filter(x => x.estado !== "pendiente"), pend = pays.filter(x => x.estado === "pendiente");
+  const sum = l => l.reduce((s2, x) => s2 + (Number(x.monto) || 0), 0), dom = new Date().getDate();
+  let acc = 0; const cum = Array.from({ length: dom }, (_, i) => (acc += sum(paid.filter(x => new Date(x.fecha).getDate() === i + 1))));
+  // Agenda: vencidos y de hoy
+  const t = todayIso(), ag = S.contacts.filter(c => c.nextDate && c.nextDate <= t && !c.archived).sort((a, b) => a.nextDate.localeCompare(b.nextDate));
+  // Embudo de Días con Dios
+  const pipe = viewPipes()[0] || pipes()[0], inPipe = S.contacts.filter(c => (c.pipeline || "ventas") === pipe.id && !c.archived);
+  const stages = pipe.stages.filter(st => st !== "Perdido").map(st => ({ st, n: inPipe.filter(c => (c.stage || pipe.stages[0]) === st).length }));
+  const smax = Math.max(1, ...stages.map(x => x.n));
+  const avs = open.slice(0, 4).map(i => `<span class="avatar c" style="${avColor(contactName(i.c))}">${esc((contactName(i.c) || "?")[0].toUpperCase())}</span>`).join("");
+  const firstOpen = open[0];
+  el.innerHTML = `<div class="inicio">
+    <header class="in-head"><div><h1>${hello}${first ? ", " + esc(first) : ""}</h1><p>${fmtDay.charAt(0).toUpperCase() + fmtDay.slice(1)}</p></div></header>
+    <div class="in-grid">
+      <section class="in-card in-hero"><small>AHORA MISMO</small>
+        <h2>${open.length ? `${open.length} ${open.length === 1 ? "persona espera" : "personas esperan"}<br>tu respuesta` : items.length ? `${items.length} ${items.length === 1 ? "pendiente" : "pendientes"}<br>para hoy` : "Todo al día 🙌"}</h2>
+        <p>${firstOpen && !firstOpen.win.nolimit ? `La ventana de ${esc(contactName(firstOpen.c).split(" ")[0])} cierra en ${shortLeft(firstOpen.win.closesAt - now)}.` : items.length ? "Revisa tus seguimientos del día." : "No hay chats esperando respuesta."}</p>
+        ${avs ? `<div class="in-avs">${avs}</div>` : ""}
+        <button class="in-gold" data-go2="hoy">${items.length ? "Responder ahora" : "Ver Hoy"} ${icon("send")}</button></section>
+      <section class="in-card in-stat"><small>Te escribieron esta semana</small><b class="tabnum">${week}</b>
+        <span class="${dw == null ? "" : dw >= 0 ? "up" : "down"}">${dw == null ? "personas en los últimos 7 días" : `${dw >= 0 ? "▲" : "▼"} ${Math.abs(dw)}% vs. semana pasada`}</span>${sparkSvg(days14, "Personas que escribieron por día, últimos 14 días")}<em>Últimos 14 días</em></section>
+      <section class="in-card in-stat" data-go2="facturacion" style="cursor:pointer"><small>Recibido en ${new Date().toLocaleDateString("es-CO", { month: "long" })}</small><b class="tabnum">${money(sum(paid))}</b>
+        <span class="${paid.length ? "up" : ""}">${paid.length ? `${paid.length} ${paid.length === 1 ? "pago" : "pagos"}` : "Sin pagos registrados"}${pend.length ? ` · ${money(sum(pend))} por cobrar` : ""}</span>${sparkSvg(cum.length > 1 ? cum : [0, ...cum], "Recibido acumulado en el mes")}<em>Acumulado del mes</em></section>
+      <section class="in-card"><div class="in-ct"><h3>Pendientes</h3><button class="link" data-go2="hoy">Ver todos</button></div>
+        ${items.slice(0, 5).map(i => { const left = i.win.open && !i.win.nolimit ? i.win.closesAt - now : 0; return `<button class="in-li" data-pend="${i.c.id}"><span class="avatar c" style="${avColor(contactName(i.c))}">${esc((contactName(i.c) || "?")[0].toUpperCase())}</span>
+          <span class="in-li-m"><b>${esc(contactName(i.c))}</b><small>${i.task.kind === "responder" && i.c.lastMessage ? "“" + esc(i.c.lastMessage) + "”" : esc(i.task.title)}</small></span>
+          <span class="in-li-r ${left && left < 3 * 3600e3 ? "urgent" : ""}">${left ? "cierra " + shortLeft(left) : i.c.lastInboundAt ? ago(i.c.lastInboundAt) : ""}</span></button>`; }).join("") || '<p class="in-empty">Nada pendiente. ¡Bien hecho!</p>'}</section>
+      <section class="in-card"><div class="in-ct"><h3>Agenda de hoy</h3><button class="link" data-go2="agenda">Abrir</button></div>
+        ${ag.slice(0, 5).map(c => `<button class="in-ev" data-ct="${c.id}"><span class="in-ev-h ${c.nextDate < t ? "late" : ""}">${c.nextDate < t ? "Vencido" : "Hoy"}</span><i></i><span class="in-li-m"><b>${esc(contactName(c))}</b><small>${esc(c.nextAction || "Seguimiento")}</small></span></button>`).join("") || '<p class="in-empty">Sin seguimientos para hoy. Usa «Recordar en…» en Hoy para programarlos.</p>'}</section>
+      <section class="in-card"><div class="in-ct"><h3>Embudo</h3><button class="link" data-go2="embudo">${inPipe.length.toLocaleString("es-CO")} personas</button></div>
+        <div class="in-fn">${stages.map(x => `<div title="${esc(x.st)}: ${x.n}"><span>${esc(x.st)}</span><i><b style="width:${Math.max(x.n ? 3 : 0, Math.round(x.n / smax * 100))}%"></b></i><em class="tabnum">${x.n.toLocaleString("es-CO")}</em></div>`).join("")}</div></section>
+    </div></div>`;
+  $$("[data-go2]", el).forEach(b => b.onclick = () => go(b.dataset.go2));
+  $$("[data-pend]", el).forEach(b => b.onclick = () => go("hoy", b.dataset.pend));
+  $$("[data-ct]", el).forEach(b => b.onclick = () => openContact(b.dataset.ct));
 }
