@@ -4185,44 +4185,114 @@ function openProducto(id) {
 const BILL_METHODS = ["Nequi", "Daviplata", "Bancolombia", "Transferencia", "Efectivo", "Tarjeta", "Otro"];
 const monthRange = ym => { const [y, mo] = ym.split("-").map(Number); const a = new Date(y, mo - 1, 1).getTime(), b = new Date(y, mo, 1).getTime(); return [a, b]; };
 const COST_CAT = { marketing: "Marketing", utility: "Utilidad", authentication: "Autenticación", service: "Servicio", authentication_international: "Autenticación int.", marketing_lite: "Marketing lite", referral_conversion: "Desde anuncio" };
-function viewFacturacion(el) {
-  const ym = S.billMonth || todayIso().slice(0, 7), [a, b] = monthRange(ym), tab = S.billTab || "ingresos";
-  const pays = (S.pagos || []).filter(x => (x.fecha || 0) >= a && (x.fecha || 0) < b).sort((x, y) => (y.fecha || 0) - (x.fecha || 0));
-  const paid = pays.filter(x => x.estado !== "pendiente").reduce((s, x) => s + (Number(x.monto) || 0), 0);
-  const pend = pays.filter(x => x.estado === "pendiente").reduce((s, x) => s + (Number(x.monto) || 0), 0);
-  const cost = (S.billCosts || {})[ym];
-  if (cost === undefined) { S.billCosts = { ...(S.billCosts || {}), [ym]: null };
+const COST_HELP = { marketing: "Campañas y plantillas de promoción o invitación", utility: "Avisos y recordatorios (plantillas de utilidad)", service: "Respuestas dentro de las 24 h: gratis", authentication: "Códigos de verificación" };
+const bpct = (a, b) => b ? Math.round(a / b * 100) : 0;
+const delta = (now, prev) => { if (!prev) return ""; const d = Math.round((now - prev) / prev * 100); return `<em class="bill-d ${d >= 0 ? "up" : "down"}">${d >= 0 ? "▲" : "▼"} ${Math.abs(d)}% vs. mes anterior</em>`; };
+const prevYm = ym => { const [y, m] = ym.split("-").map(Number); const d = new Date(y, m - 2, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; };
+const nextYm = ym => { const [y, m] = ym.split("-").map(Number); const d = new Date(y, m, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; };
+const payProduct = x => x.productId ? (byId(S.raw.products || S.products || [], x.productId) || {}).name || "" : "";
+const groupSum = (list, key) => { const g = {}; list.forEach(x => { const k = key(x) || "Sin especificar"; const o = g[k] || (g[k] = { k, n: 0, total: 0 }); o.n++; o.total += Number(x.monto) || 0; }); return Object.values(g).sort((a, b) => b.total - a.total); };
+const barRows = (rows, total, fmt = money) => rows.length ? rows.map(r => `<div class="bar-r"><div class="bar-l"><span>${esc(r.k)}</span><small>${r.n} ${r.n === 1 ? "pago" : "pagos"}</small></div>
+  <div class="bar-t"><i style="width:${Math.max(2, bpct(r.total, total))}%"></i></div><b class="tabnum">${fmt(r.total)}</b><small class="tabnum bar-p">${bpct(r.total, total)}%</small></div>`).join("") : '<p class="muted bar-empty">Sin datos este mes.</p>';
+function billCosts(ym) {
+  const c = (S.billCosts || {})[ym];
+  if (c === undefined) {
+    S.billCosts = { ...(S.billCosts || {}), [ym]: null };
+    const [a, b] = monthRange(ym);
+    if (a > Date.now()) { S.billCosts[ym] = { total: 0, mensajes: 0, gratis: 0, porTipo: {}, dias: [], moneda: "COP" }; return S.billCosts[ym]; }
     fb.call("tienda", { accion: "costos", desde: a, hasta: Math.min(b, Date.now()) }).then(r => { S.billCosts[ym] = r; if (S.view === "facturacion") scheduleRender(); })
-      .catch(e => { S.billCosts[ym] = { error: errMsg(e) }; if (S.view === "facturacion") scheduleRender(); }); }
-  const costTotal = cost && !cost.error ? cost.total : null;
+      .catch(e => { S.billCosts[ym] = { error: errMsg(e) }; if (S.view === "facturacion") scheduleRender(); });
+  }
+  return (S.billCosts || {})[ym];
+}
+function viewFacturacion(el) {
+  const ym = S.billMonth || todayIso().slice(0, 7), pym = prevYm(ym), [a, b] = monthRange(ym), tab = S.billTab || "resumen";
+  const inMonth = (m) => { const [x, y] = monthRange(m); return (S.pagos || []).filter(p => (p.fecha || 0) >= x && (p.fecha || 0) < y); };
+  const pays = inMonth(ym).sort((x, y) => (y.fecha || 0) - (x.fecha || 0)), prevPays = inMonth(pym);
+  const paidL = pays.filter(x => x.estado !== "pendiente"), pendL = pays.filter(x => x.estado === "pendiente");
+  const total = l => l.reduce((s, x) => s + (Number(x.monto) || 0), 0);
+  const paid = total(paidL), pend = total(pendL), prevPaid = total(prevPays.filter(x => x.estado !== "pendiente"));
+  const cost = billCosts(ym), prevCost = billCosts(pym), okC = cost && !cost.error, costTotal = okC ? Math.round(cost.total) : null;
   const monthName = new Date(a).toLocaleDateString("es-CO", { month: "long", year: "numeric" });
-  el.innerHTML = `<div class="page" style="max-width:1150px">
-    <div class="page-head"><div><h1>Facturación</h1><span class="sub">Lo que entra (pagos de la comunidad) y lo que sale (lo que cobra WhatsApp).</span></div><span class="spacer"></span>
-      <input class="in" type="month" id="billM" value="${ym}" style="width:auto"><button class="btn primary" id="payNew">+ Registrar pago</button></div>
-    <div class="bill-tiles">
-      <div class="bill-tile in"><small>Recibido en ${esc(monthName)}</small><b class="tabnum">${money(paid)}</b><span>${pays.filter(x => x.estado !== "pendiente").length} pagos</span></div>
-      <div class="bill-tile"><small>Por cobrar</small><b class="tabnum">${money(pend)}</b><span>${pays.filter(x => x.estado === "pendiente").length} pendientes</span></div>
-      <div class="bill-tile out"><small>Costo de WhatsApp</small><b class="tabnum">${costTotal == null ? (cost && cost.error ? "—" : "…") : money(Math.round(costTotal))}</b><span>${cost && !cost.error ? `${cost.mensajes} mensajes cobrados` : cost && cost.error ? "No se pudo consultar" : "Consultando a Meta…"}</span></div>
-      <div class="bill-tile net"><small>Balance del mes</small><b class="tabnum">${money(Math.round(paid - (costTotal || 0)))}</b><span>recibido − WhatsApp</span></div>
-    </div>
-    <div class="segctl" style="margin:4px 0 12px"><button data-btab="ingresos" class="${tab === "ingresos" ? "on" : ""}">Ingresos</button><button data-btab="costos" class="${tab === "costos" ? "on" : ""}">Costos de WhatsApp</button></div>
-    ${tab === "ingresos" ? (pays.length ? `<div class="card" style="padding:0;overflow:auto"><table class="t"><thead><tr><th>Fecha</th><th>Persona</th><th>Concepto</th><th>Método</th><th>Estado</th><th style="text-align:right">Monto</th></tr></thead><tbody>
-        ${pays.map(x => `<tr data-pay="${x.id}" style="cursor:pointer"><td class="tabnum">${new Date(x.fecha).toLocaleDateString("es-CO", { day: "numeric", month: "short" })}</td><td><b>${esc(x.contactName || "—")}</b></td><td>${esc(x.concepto || "")}</td><td>${esc(x.metodo || "")}</td>
-          <td>${x.estado === "pendiente" ? '<span class="tag k-orange">Pendiente</span>' : '<span class="tag k-green">Pagado</span>'}</td><td class="tabnum" style="text-align:right"><b>${money(x.monto)}</b></td></tr>`).join("")}</tbody></table></div>`
-        : `<div class="empty"><p><b>No hay pagos en ${esc(monthName)}.</b> Registra cada pago o inscripción con «+ Registrar pago»: quién pagó, por qué, cuánto y cómo.</p></div>`)
-      : cost === null || cost === undefined ? `<div class="empty"><p>Consultando a Meta…</p></div>`
-      : cost.error ? `<div class="empty"><p><b>No se pudo consultar a Meta.</b> ${esc(cost.error)}</p></div>`
-      : cost.dias.length ? `<div class="card" style="padding:0;overflow:auto"><table class="t"><thead><tr><th>Día</th><th>Tipo de mensaje</th><th style="text-align:right">Mensajes</th><th style="text-align:right">Costo</th></tr></thead><tbody>
-        ${cost.dias.map(d => `<tr><td class="tabnum">${new Date(d.dia + "T12:00").toLocaleDateString("es-CO", { weekday: "short", day: "numeric", month: "short" })}</td>
-          <td>${Object.entries(d.porTipo).map(([k, v]) => `<span class="tag ${k === "marketing" ? "k-purple" : k === "utility" ? "k-blue" : "k-gray"}">${esc(COST_CAT[k] || k)} · ${v.mensajes}</span>`).join(" ")}</td>
-          <td class="tabnum" style="text-align:right">${d.mensajes}</td><td class="tabnum" style="text-align:right"><b>${money(Math.round(d.costo))}</b></td></tr>`).join("")}</tbody></table></div>
-        <p class="muted" style="font-size:12.5px;margin-top:8px">Valores en ${esc(cost.moneda)}, según Meta (pueden tardar unas horas en aparecer). Responder dentro de las 24 h de que alguien te escribe es gratis; se cobran las plantillas, sobre todo las de marketing (campañas).</p>`
-      : `<div class="empty"><p><b>Sin cobros de WhatsApp en ${esc(monthName)}.</b> Responder dentro de las 24 h es gratis; solo se cobran las plantillas.</p></div>`}
+  const people = new Set(paidL.map(x => x.contactId || x.contactName)).size;
+  const tiles = `<div class="bill-tiles">
+    <div class="bill-tile in"><small>Recibido</small><b class="tabnum">${money(paid)}</b><span>${paidL.length} pagos · ${people} ${people === 1 ? "persona" : "personas"}${paidL.length ? ` · promedio ${money(Math.round(paid / paidL.length))}` : ""}</span>${delta(paid, prevPaid)}</div>
+    <div class="bill-tile"><small>Por cobrar</small><b class="tabnum">${money(pend)}</b><span>${pendL.length} ${pendL.length === 1 ? "pago pendiente" : "pagos pendientes"}</span></div>
+    <div class="bill-tile out"><small>Costo de WhatsApp</small><b class="tabnum">${costTotal == null ? (cost && cost.error ? "—" : "…") : money(costTotal)}</b>
+      <span>${okC ? `${cost.mensajes - (cost.gratis || 0)} cobrados · ${cost.gratis || 0} gratis` : cost && cost.error ? "No se pudo consultar" : "Consultando a Meta…"}</span>${okC && prevCost && !prevCost.error ? delta(cost.total, prevCost.total) : ""}</div>
+    <div class="bill-tile net"><small>Balance del mes</small><b class="tabnum">${money(Math.round(paid - (costTotal || 0)))}</b><span>recibido − WhatsApp${paid && costTotal ? ` · WhatsApp = ${bpct(costTotal, paid)}% de lo recibido` : ""}</span></div>
   </div>`;
-  $("#billM").onchange = e => { S.billMonth = e.target.value || todayIso().slice(0, 7); viewFacturacion(el); };
+  // Resumen
+  const weeks = [1, 2, 3, 4, 5].map(w => { const from = new Date(a); from.setDate(1 + (w - 1) * 7); const to = new Date(a); to.setDate(Math.min(w * 7, new Date(b - 1).getDate())); return { w, from, to }; }).filter(x => x.from.getTime() < b);
+  const weekRows = weeks.map(({ w, from, to }) => {
+    const inc = total(paidL.filter(x => { const d = new Date(x.fecha).getDate(); return d >= from.getDate() && d <= to.getDate(); }));
+    const cst = okC ? cost.dias.filter(d => { const n = Number(d.dia.slice(8)); return n >= from.getDate() && n <= to.getDate(); }).reduce((s, d) => s + d.costo, 0) : 0;
+    return { lbl: `${from.getDate()}–${to.getDate()} ${from.toLocaleDateString("es-CO", { month: "short" })}`, inc, cst };
+  });
+  const wMax = Math.max(1, ...weekRows.map(r => Math.max(r.inc, r.cst)));
+  const cats = okC ? Object.entries(cost.porTipo || {}).sort((x, y) => y[1].costo - x[1].costo) : [];
+  const resumen = `<div class="bill-grid">
+    <div class="card bill-card"><h3>Ingresos por concepto</h3>${barRows(groupSum(paidL, x => x.concepto || payProduct(x)), paid)}</div>
+    <div class="card bill-card"><h3>Por método de pago</h3>${barRows(groupSum(paidL, x => x.metodo), paid)}</div>
+    <div class="card bill-card"><h3>Semana a semana</h3><div class="wk-legend"><span class="in">Recibido</span><span class="out">WhatsApp</span></div>
+      ${weekRows.map(r => `<div class="wk-r"><span class="wk-l">${r.lbl}</span><div class="wk-b"><i class="in" style="width:${bpct(r.inc, wMax)}%"></i><i class="out" style="width:${bpct(r.cst, wMax)}%"></i></div><span class="tabnum wk-v">${money(r.inc)}<small>${okC ? money(Math.round(r.cst)) : "…"}</small></span></div>`).join("")}</div>
+    <div class="card bill-card"><h3>Lo que cobró WhatsApp</h3>${okC ? (cats.length ? `<table class="t mini"><thead><tr><th>Tipo</th><th class="r">Mensajes</th><th class="r">Gratis</th><th class="r">Costo</th><th class="r">c/u</th></tr></thead><tbody>
+      ${cats.map(([k, v]) => `<tr><td><b>${esc(COST_CAT[k] || k)}</b><small class="muted d">${esc(COST_HELP[k] || "")}</small></td><td class="r tabnum">${v.mensajes}</td><td class="r tabnum">${v.gratis || 0}</td><td class="r tabnum"><b>${money(Math.round(v.costo))}</b></td><td class="r tabnum muted">${v.mensajes - (v.gratis || 0) ? money(Math.round(v.costo / (v.mensajes - (v.gratis || 0)))) : "—"}</td></tr>`).join("")}</tbody></table>` : '<p class="muted bar-empty">Sin mensajes cobrados.</p>') : `<p class="muted bar-empty">${cost && cost.error ? esc(cost.error) : "Consultando a Meta…"}</p>`}</div>
+    <div class="card bill-card"><h3>Quiénes aportaron más</h3>${barRows(groupSum(paidL, x => x.contactName).slice(0, 6), paid)}</div>
+    <div class="card bill-card"><h3>Pendientes por cobrar</h3>${pendL.length ? `<table class="t mini"><tbody>${pendL.map(x => `<tr data-pay="${x.id}" style="cursor:pointer"><td><b>${esc(x.contactName || "—")}</b><small class="muted d">${esc(x.concepto || "")} · ${new Date(x.fecha).toLocaleDateString("es-CO", { day: "numeric", month: "short" })}</small></td><td class="r tabnum"><b>${money(x.monto)}</b></td></tr>`).join("")}</tbody></table>` : '<p class="muted bar-empty">Nada pendiente. 🙌</p>'}</div>
+  </div>`;
+  // Ingresos (detalle con filtros)
+  const f = S.billF || {}, nq = norm(f.q || "");
+  const shown = pays.filter(x => (!f.metodo || x.metodo === f.metodo) && (!f.estado || (f.estado === "pendiente") === (x.estado === "pendiente"))
+    && (!nq || norm(`${x.contactName} ${x.concepto} ${x.nota} ${payProduct(x)}`).includes(nq)));
+  const methods = [...new Set(pays.map(x => x.metodo).filter(Boolean))];
+  const ingresos = `<div class="toolbar bill-filters"><input class="in" id="bfq" placeholder="Buscar persona, concepto o referencia" value="${esc(f.q || "")}">
+      <select class="in" id="bfm"><option value="">Todos los métodos</option>${methods.map(m => `<option ${f.metodo === m ? "selected" : ""}>${esc(m)}</option>`).join("")}</select>
+      <select class="in" id="bfe"><option value="">Pagados y pendientes</option><option value="pagado" ${f.estado === "pagado" ? "selected" : ""}>Solo pagados</option><option value="pendiente" ${f.estado === "pendiente" ? "selected" : ""}>Solo pendientes</option></select></div>
+    ${shown.length ? `<div class="card" style="padding:0;overflow:auto"><table class="t bill-t"><thead><tr><th>Fecha</th><th>Persona</th><th>Concepto</th><th>Método</th><th>Referencia</th><th>Registró</th><th>Estado</th><th class="r">Monto</th></tr></thead><tbody>
+      ${shown.map(x => `<tr data-pay="${x.id}"><td class="tabnum nowrap">${new Date(x.fecha).toLocaleDateString("es-CO", { weekday: "short", day: "numeric", month: "short" })}</td>
+        <td><b>${esc(x.contactName || "—")}</b></td><td>${esc(x.concepto || "")}${payProduct(x) && payProduct(x) !== x.concepto ? `<small class="muted d">${esc(payProduct(x))}</small>` : ""}</td>
+        <td>${esc(x.metodo || "")}</td><td class="muted">${esc(x.nota || "")}</td><td class="muted">${esc(x.by || x.updatedBy || "")}</td>
+        <td>${x.estado === "pendiente" ? '<span class="tag k-orange">Pendiente</span>' : '<span class="tag k-green">Pagado</span>'}</td><td class="r tabnum"><b>${money(x.monto)}</b></td></tr>`).join("")}</tbody>
+      <tfoot><tr><td colspan="7">${shown.length} ${shown.length === 1 ? "registro" : "registros"}${shown.length !== pays.length ? ` de ${pays.length}` : ""} · pagado ${money(total(shown.filter(x => x.estado !== "pendiente")))} · pendiente ${money(total(shown.filter(x => x.estado === "pendiente")))}</td><td class="r tabnum"><b>${money(total(shown))}</b></td></tr></tfoot></table></div>`
+      : `<div class="empty"><p><b>${pays.length ? "Ningún pago coincide con el filtro." : `No hay pagos en ${esc(monthName)}.`}</b> ${pays.length ? "" : "Registra cada pago o inscripción con «+ Registrar pago»."}</p></div>`}`;
+  // Costos de WhatsApp (día a día por tipo)
+  const catKeys = okC ? Object.keys(cost.porTipo || {}).sort((x, y) => (cost.porTipo[y].costo - cost.porTipo[x].costo)) : [];
+  const costos = !cost ? `<div class="empty"><p>Consultando a Meta…</p></div>` : cost.error ? `<div class="empty"><p><b>No se pudo consultar a Meta.</b> ${esc(cost.error)}</p></div>`
+    : cost.dias.length ? `<div class="bill-cats">${catKeys.map(k => { const v = cost.porTipo[k]; return `<div class="bill-cat"><small>${esc(COST_CAT[k] || k)}</small><b class="tabnum">${money(Math.round(v.costo))}</b><span>${v.mensajes} mensajes${v.gratis ? ` · ${v.gratis} gratis` : ""}</span><em>${esc(COST_HELP[k] || "")}</em></div>`; }).join("")}</div>
+      <div class="card" style="padding:0;overflow:auto"><table class="t bill-t"><thead><tr><th>Día</th>${catKeys.map(k => `<th class="r">${esc(COST_CAT[k] || k)}</th>`).join("")}<th class="r">Gratis</th><th class="r">Mensajes</th><th class="r">Costo</th></tr></thead><tbody>
+      ${cost.dias.map(d => `<tr><td class="tabnum nowrap">${new Date(d.dia + "T12:00").toLocaleDateString("es-CO", { weekday: "short", day: "numeric", month: "short" })}</td>
+        ${catKeys.map(k => { const v = d.porTipo[k]; return `<td class="r tabnum">${v ? `${v.mensajes}<small class="muted d">${money(Math.round(v.costo))}</small>` : '<span class="muted">—</span>'}</td>`; }).join("")}
+        <td class="r tabnum">${d.gratis || 0}</td><td class="r tabnum">${d.mensajes}</td><td class="r tabnum"><b>${money(Math.round(d.costo))}</b></td></tr>`).join("")}</tbody>
+      <tfoot><tr><td>Total</td>${catKeys.map(k => `<td class="r tabnum">${cost.porTipo[k].mensajes}<small class="muted d">${money(Math.round(cost.porTipo[k].costo))}</small></td>`).join("")}<td class="r tabnum">${cost.gratis || 0}</td><td class="r tabnum">${cost.mensajes}</td><td class="r tabnum"><b>${money(Math.round(cost.total))}</b></td></tr></tfoot></table></div>
+      <p class="muted" style="font-size:12.5px;margin-top:8px">Valores en ${esc(cost.moneda)}, según Meta (pueden tardar unas horas en aparecer). En cada casilla: mensajes y, debajo, lo que costaron.</p>`
+    : `<div class="empty"><p><b>Sin cobros de WhatsApp en ${esc(monthName)}.</b> Responder dentro de las 24 h es gratis; solo se cobran las plantillas.</p></div>`;
+  el.innerHTML = `<div class="page" style="max-width:1200px">
+    <div class="page-head"><div><h1>Facturación</h1><span class="sub">Lo que entra (pagos de la comunidad) y lo que sale (lo que cobra WhatsApp), mes a mes.</span></div><span class="spacer"></span>
+      <div class="month-nav"><button class="iconbtn" id="billPrev" aria-label="Mes anterior">‹</button><input class="in" type="month" id="billM" value="${ym}"><button class="iconbtn" id="billNext" aria-label="Mes siguiente">›</button></div>
+      ${isAdmin() ? '<button class="btn" id="billXls">Exportar Excel</button>' : ""}<button class="btn primary" id="payNew">+ Registrar pago</button></div>
+    ${tiles}
+    <div class="segctl" style="margin:4px 0 12px">${[["resumen", "Resumen"], ["ingresos", `Ingresos · ${pays.length}`], ["costos", "Costos de WhatsApp"]].map(([k, t]) => `<button data-btab="${k}" class="${tab === k ? "on" : ""}">${t}</button>`).join("")}</div>
+    ${tab === "resumen" ? resumen : tab === "ingresos" ? ingresos : costos}
+  </div>`;
+  const setM = v => { S.billMonth = v; viewFacturacion(el); };
+  $("#billM").onchange = e => setM(e.target.value || todayIso().slice(0, 7));
+  $("#billPrev").onclick = () => setM(prevYm(ym)); $("#billNext").onclick = () => setM(nextYm(ym));
   $("#payNew").onclick = () => openPago(null);
   $$("[data-btab]", el).forEach(x => x.onclick = () => { S.billTab = x.dataset.btab; viewFacturacion(el); });
   $$("[data-pay]", el).forEach(r => r.onclick = () => openPago(r.dataset.pay));
+  if ($("#bfq")) { $("#bfq").oninput = e => { S.billF = { ...f, q: e.target.value }; const pos = e.target.selectionStart; viewFacturacion(el); const i = $("#bfq"); i.focus(); i.setSelectionRange(pos, pos); };
+    $("#bfm").onchange = e => { S.billF = { ...f, metodo: e.target.value }; viewFacturacion(el); }; $("#bfe").onchange = e => { S.billF = { ...f, estado: e.target.value }; viewFacturacion(el); }; }
+  if ($("#billXls")) $("#billXls").onclick = () => {
+    if (typeof XLSX === "undefined") return info("No se pudo cargar el generador de Excel. Revisa tu conexión y recarga.");
+    const wb = XLSX.utils.book_new(), sheet = (name, rows) => XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows.length ? rows : [{ "(vacío)": "" }]), name);
+    sheet("Ingresos", pays.map(x => ({ Fecha: new Date(x.fecha).toLocaleDateString("es-CO"), Persona: x.contactName || "", Concepto: x.concepto || "", Producto: payProduct(x), Método: x.metodo || "", Referencia: x.nota || "", Estado: x.estado === "pendiente" ? "Pendiente" : "Pagado", Monto: Number(x.monto) || 0, Registró: x.by || x.updatedBy || "" })));
+    sheet("Por concepto", groupSum(paidL, x => x.concepto || payProduct(x)).map(r => ({ Concepto: r.k, Pagos: r.n, Total: r.total, "%": bpct(r.total, paid) })));
+    sheet("Por método", groupSum(paidL, x => x.metodo).map(r => ({ Método: r.k, Pagos: r.n, Total: r.total, "%": bpct(r.total, paid) })));
+    if (okC) sheet("Costos WhatsApp", cost.dias.slice().reverse().flatMap(d => Object.entries(d.porTipo).map(([k, v]) => ({ Día: d.dia, Tipo: COST_CAT[k] || k, Mensajes: v.mensajes, Gratis: v.gratis || 0, Costo: Math.round(v.costo) }))));
+    sheet("Resumen", [{ Mes: monthName, Recibido: paid, "Por cobrar": pend, "Costo WhatsApp": costTotal || 0, Balance: Math.round(paid - (costTotal || 0)) }]);
+    XLSX.writeFile(wb, `Facturacion_DiasConDios_${ym}.xlsx`); toast("Excel descargado");
+  };
 }
 function openPago(id, preset) {
   const m = $("#modal"), old = id ? byId(S.pagos || [], id) : null;

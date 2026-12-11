@@ -87,20 +87,22 @@ module.exports = function tienda({ db, admin, bucketName, GRAPH, fetchFn = (...a
   // Costos de WhatsApp entre dos fechas (ms). Devuelve { moneda, total, dias: [{ dia, costo, mensajes, porTipo }] }
   async function costos({ token, waba, desde, hasta }) {
     const start = Math.floor(desde / 1000), end = Math.floor(hasta / 1000);
-    const f = `pricing_analytics.start(${start}).end(${end}).granularity(DAILY).dimensions(["PRICING_CATEGORY"])`;
+    const f = `pricing_analytics.start(${start}).end(${end}).granularity(DAILY).dimensions(["PRICING_CATEGORY","PRICING_TYPE"])`;
     const [j, w] = await Promise.all([graph("GET", `${waba}?fields=${encodeURIComponent(f)}`, token), graph("GET", `${waba}?fields=currency`, token).catch(() => ({}))]);
     const pts = (((j.pricing_analytics || {}).data || [])[0] || {}).data_points || [];
-    const byDay = {};
+    const byDay = {}, porTipo = {};
+    const add = (o, cat, costo, vol, gratis) => { const t = o[cat] || (o[cat] = { costo: 0, mensajes: 0, gratis: 0 }); t.costo += costo; t.mensajes += vol; t.gratis += gratis; };
     for (const p of pts) {
       const dia = new Date((p.start || 0) * 1000 - 5 * 3600 * 1000).toISOString().slice(0, 10); // día en Colombia
-      const d = byDay[dia] || (byDay[dia] = { dia, costo: 0, mensajes: 0, porTipo: {} });
-      const cat = String(p.pricing_category || "OTRO").toLowerCase();
-      d.costo += Number(p.cost) || 0; d.mensajes += Number(p.volume) || 0;
-      const t = d.porTipo[cat] || (d.porTipo[cat] = { costo: 0, mensajes: 0 });
-      t.costo += Number(p.cost) || 0; t.mensajes += Number(p.volume) || 0;
+      const d = byDay[dia] || (byDay[dia] = { dia, costo: 0, mensajes: 0, gratis: 0, porTipo: {} });
+      const cat = String(p.pricing_category || "OTRO").toLowerCase(), costo = Number(p.cost) || 0, vol = Number(p.volume) || 0;
+      const gratis = /^FREE/i.test(String(p.pricing_type || "")) ? vol : 0; // FREE_CUSTOMER_SERVICE / FREE_ENTRY_POINT: no se cobran
+      d.costo += costo; d.mensajes += vol; d.gratis += gratis;
+      add(d.porTipo, cat, costo, vol, gratis); add(porTipo, cat, costo, vol, gratis);
     }
     const dias = Object.values(byDay).sort((a, b) => b.dia.localeCompare(a.dia));
-    return { moneda: w.currency || "COP", total: dias.reduce((s, d) => s + d.costo, 0), mensajes: dias.reduce((s, d) => s + d.mensajes, 0), dias };
+    const sum = k => dias.reduce((s, d) => s + d[k], 0);
+    return { moneda: w.currency || "COP", total: sum("costo"), mensajes: sum("mensajes"), gratis: sum("gratis"), porTipo, dias };
   }
 
   // Catálogo de WhatsApp: si no hay uno, se crea en el portfolio dueño de la cuenta y se conecta al número
