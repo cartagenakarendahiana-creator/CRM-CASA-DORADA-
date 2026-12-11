@@ -1726,3 +1726,5 @@ h2.sec-t+.chgrid,.wapanel+h2.sec-t{margin-top:26px}
 :root[data-mode="dcd"] .bill-card .t{min-width:0!important;width:100%;table-layout:auto}
 :root[data-mode="dcd"] .bill-card .t th{white-space:nowrap;font-size:11px}
 :root[data-mode="dcd"] .bill-card .t td small.d{white-space:normal;max-width:190px}
+:root[data-mode="dcd"] .bill-grid{display:block;columns:3 330px;column-gap:12px}
+:root[data-mode="dcd"] .bill-grid .bill-card{break-inside:avoid;margin:0 0 12px;display:block}
