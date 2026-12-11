@@ -1784,3 +1784,5 @@ h2.sec-t+.chgrid,.wapanel+h2.sec-t{margin-top:26px}
 :root[data-mode="dcd"] .wa-cat .r{text-align:right}
 :root[data-mode="dcd"] .bkpi{position:relative;overflow:visible;min-width:0}
 :root[data-mode="dcd"] .bkpi::before,:root[data-mode="dcd"] .bkpi::after{content:none}
+:root[data-mode="dcd"] .btip-h{text-transform:none}
+:root[data-mode="dcd"] .btip-h::first-letter{text-transform:uppercase}
