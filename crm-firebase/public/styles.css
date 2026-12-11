@@ -1624,3 +1624,19 @@ h2.sec-t+.chgrid,.wapanel+h2.sec-t{margin-top:26px}
 :root[data-mode="dcd"] .bill-tile.net{background:#111;border-color:#111}
 :root[data-mode="dcd"] .bill-tile.net b{color:#e3c27a}
 :root[data-mode="dcd"] .bill-tile.net small,:root[data-mode="dcd"] .bill-tile.net span{color:#bfb59f}
+
+/* ===== Respuestas rápidas, archivos y perfil de WhatsApp ===== */
+:root[data-mode="dcd"] .composer .row{position:relative}
+:root[data-mode="dcd"] label.iconbtn.cpic{cursor:pointer}
+:root[data-mode="dcd"] .qr-pop{position:absolute;left:0;right:0;bottom:calc(100% + 8px);z-index:20;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 30px rgba(0,0,0,.14);max-height:300px;overflow:auto;padding:6px}
+:root[data-mode="dcd"] .qr-pop button{all:unset;box-sizing:border-box;display:flex;gap:10px;width:100%;padding:8px 10px;border-radius:8px;cursor:pointer;font-size:13px}
+:root[data-mode="dcd"] .qr-pop button:hover,:root[data-mode="dcd"] .qr-pop button:first-child{background:#fbf6ea}
+:root[data-mode="dcd"] .qr-pop b{color:#8a6a1f;flex:none;min-width:70px}
+:root[data-mode="dcd"] .qr-pop span{color:var(--ink,#222);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+:root[data-mode="dcd"] .qr-pop p{margin:6px 8px;font-size:13px;color:var(--muted)}
+:root[data-mode="dcd"] .qr-row{display:grid;grid-template-columns:170px 1fr auto;gap:10px;align-items:start;padding:12px 14px;border-bottom:1px solid var(--line)}
+:root[data-mode="dcd"] .qr-a{display:flex;align-items:center;gap:4px}
+:root[data-mode="dcd"] .qr-a span{color:#8a6a1f;font-weight:700}
+:root[data-mode="dcd"] .qr-add{display:flex;gap:8px;padding:12px 14px}
+@media (max-width:600px){:root[data-mode="dcd"] .qr-row{grid-template-columns:1fr auto}:root[data-mode="dcd"] .qr-row textarea{grid-column:1/-1;grid-row:2}}
+:root[data-mode="dcd"] .wpf{display:grid;gap:10px;max-width:620px}

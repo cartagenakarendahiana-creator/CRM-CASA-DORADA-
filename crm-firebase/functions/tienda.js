@@ -33,7 +33,36 @@ module.exports = function tienda({ db, admin, bucketName, GRAPH, fetchFn = (...a
     return { url: `${PUBLIC_BASE}/api/foto/${name}` };
   }
 
+  // Archivo para enviar por chat (PDF, Word, Excel, foto…): WhatsApp lo descarga de un enlace https.
+  // El enlace lleva 24 caracteres al azar, así que solo lo conoce quien lo recibe.
+  const ARCH_MIME = { pdf: "application/pdf", doc: "application/msword", docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    xls: "application/vnd.ms-excel", xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", ppt: "application/vnd.ms-powerpoint",
+    pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation", txt: "text/plain", jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png" };
+  async function guardarArchivo(b64, nombre) {
+    const buf = Buffer.from(String(b64 || ""), "base64");
+    if (!buf.length) throw new Error("No llegó el archivo.");
+    if (buf.length > 7 * 1024 * 1024) throw new Error("El archivo pesa más de 7 MB.");
+    const base = String(nombre || "archivo").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^\w.\- ]+/g, "").trim().replace(/\s+/g, "-").slice(-80) || "archivo";
+    const ext = (base.match(/\.([a-z0-9]+)$/i) || [])[1];
+    const mime = ext && ARCH_MIME[ext.toLowerCase()];
+    if (!mime) throw new Error("Ese tipo de archivo no se puede enviar. Usa PDF, Word, Excel, PowerPoint, texto o foto.");
+    const key = crypto.randomBytes(12).toString("hex");
+    await bucket().file(`archivos/${key}/${base}`).save(buf, { resumable: false, contentType: mime, metadata: { cacheControl: "private, max-age=86400" } });
+    return { url: `${PUBLIC_BASE}/api/archivo/${key}/${encodeURIComponent(base)}`, filename: base, imagen: mime.startsWith("image/") };
+  }
+
   async function servirFoto(req, res) {
+    const am = String(req.path || "").match(/\/archivo\/([a-f0-9]{24})\/([^/]+)$/);
+    if (am) {
+      const f = bucket().file(`archivos/${am[1]}/${decodeURIComponent(am[2])}`);
+      const [ok] = await f.exists();
+      if (!ok) return res.sendStatus(404);
+      const [meta] = await f.getMetadata();
+      res.set("Content-Type", meta.contentType || "application/octet-stream");
+      res.set("Cache-Control", "private, max-age=86400");
+      res.set("X-Robots-Tag", "noindex");
+      return f.createReadStream().on("error", () => res.end()).pipe(res);
+    }
     const name = String(req.path || "").split("/").pop();
     if (!/^[a-z0-9]+-[a-f0-9]{12}\.(jpg|png|webp)$/.test(name)) return res.sendStatus(404);
     const f = bucket().file("productos/" + name);
@@ -112,5 +141,5 @@ module.exports = function tienda({ db, admin, bucketName, GRAPH, fetchFn = (...a
     return { subidos: vivos.length, quitados: requests.filter(r => r.method === "DELETE").length, omitidos: all.filter(p => p.active !== false && !vivosIds.has(p.id)).length };
   }
 
-  return { guardarFoto, servirFoto, listaPublica, costos, conectarCatalogo, sincronizar, publico };
+  return { guardarFoto, guardarArchivo, servirFoto, listaPublica, costos, conectarCatalogo, sincronizar, publico };
 };

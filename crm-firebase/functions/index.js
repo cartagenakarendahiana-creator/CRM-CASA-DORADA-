@@ -558,8 +558,9 @@ exports.media = onRequest({ region: REGION, invoker: "public" }, async (req, res
 // Enviar texto por el canal del contacto (o el indicado)
 exports.sendMessage = onCall({ region: REGION, invoker: "public", secrets: [WA_TOKEN] }, async req => {
   const me = await requireMember(req);
-  const { contactId, text, channel, image } = req.data || {};
-  if (!contactId || (!String(text || "").trim() && !image)) throw new HttpsError("invalid-argument", "Falta el contacto o el mensaje.");
+  const { contactId, text, channel, image, document } = req.data || {};
+  const doc = document && /^https:\/\/diascondios\.web\.app\/api\/archivo\/[a-f0-9]{24}\/[^/]+$/.test(String(document.url || "")) ? { url: String(document.url), filename: String(document.filename || "documento").slice(0, 200) } : undefined;
+  if (!contactId || (!String(text || "").trim() && !image && !doc)) throw new HttpsError("invalid-argument", "Falta el contacto o el mensaje.");
   const cref = db.doc("contacts/" + contactId), c = await cref.get();
   if (!c.exists) throw new HttpsError("not-found", "El contacto no existe.");
   requireAccess(me, c.data());
@@ -570,7 +571,7 @@ exports.sendMessage = onCall({ region: REGION, invoker: "public", secrets: [WA_T
   const ai = await db.doc("settings/asesora").get();
   const pauseH = ai.exists ? Number(ai.get("pauseHours")) || 12 : 12;
   try {
-    return await CH.deliver({ cref, contact, text: String(text || ""), image: image ? String(image) : undefined, channel: ch, msg: { by: req.auth.uid, byName: me.name || "" },
+    return await CH.deliver({ cref, contact, text: String(text || ""), image: image ? String(image) : undefined, document: doc, channel: ch, msg: { by: req.auth.uid, byName: me.name || "" },
       extra: { unread: 0, aiPausedUntil: Date.now() + pauseH * 3600 * 1000 }, sendWhatsApp: waText(contact) });
   } catch (e) { throw new HttpsError("internal", e.message); }
 });
@@ -597,9 +598,10 @@ async function requireAdmin(req) {
 const TIENDA = require("./tienda")({ db, admin, bucketName: MEDIA_BUCKET, GRAPH });
 exports.tienda = onCall({ region: REGION, invoker: "public", secrets: [WA_TOKEN], timeoutSeconds: 120 }, async req => {
   const d = req.data || {};
-  if (d.accion === "costos") await requireMember(req); else await requireAdmin(req);
+  if (d.accion === "costos" || d.accion === "archivo") await requireMember(req); else await requireAdmin(req);
   try {
     if (d.accion === "foto") return await TIENDA.guardarFoto(d.imagen, String(d.tipo || ""));
+    if (d.accion === "archivo") return await TIENDA.guardarArchivo(d.archivo, String(d.nombre || ""));
     if (d.accion === "costos") {
       if (!WA_WABA_ID.value()) throw new Error("La cuenta de WhatsApp no está configurada.");
       const hasta = Math.min(Number(d.hasta) || Date.now(), Date.now()), desde = Math.max(Number(d.desde) || hasta - 30 * DAY, hasta - 92 * DAY);
@@ -631,9 +633,10 @@ exports.fotoWhatsApp = onCall({ region: REGION, invoker: "public", secrets: [WA_
   const phoneId = d.linea && lines.some(l => String(l.id) === String(d.linea)) ? String(d.linea) : WA_PHONE_ID.value();
   if (!phoneId) throw new HttpsError("failed-precondition", "La foto solo se cambia desde aquí con WhatsApp conectado por la API de Meta. Con código QR, cámbiala en la app de WhatsApp Business del celular.");
   try {
+    if (d.accion === "perfil") return await PERFIL_WA.guardar({ token: WA_TOKEN.value(), phoneId, datos: d.datos || {} });
     if (d.accion === "cambiar") return await PERFIL_WA.cambiar({ token: WA_TOKEN.value(), phoneId, buf: Buffer.from(String(d.imagen || ""), "base64"), mime: String(d.tipo || "") });
     return await PERFIL_WA.ver({ token: WA_TOKEN.value(), phoneId });
-  } catch (e) { throw new HttpsError("failed-precondition", "Meta no dejó cambiar la foto: " + e.message); }
+  } catch (e) { throw new HttpsError("failed-precondition", (d.accion === "perfil" ? "Meta no dejó guardar el perfil: " : "Meta no dejó cambiar la foto: ") + e.message); }
 });
 exports.connectTelegram = onCall({ region: REGION, invoker: "public" }, async req => {
   await requireAdmin(req);

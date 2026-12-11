@@ -53,6 +53,9 @@ async function copy(text) {
 const errMsg = e => (e && (e.message || e.code)) || String(e);
 
 const ICONS = {
+  clip: '<path d="M21 11.5l-8.6 8.6a5.5 5.5 0 0 1-7.8-7.8l8.6-8.6a3.7 3.7 0 0 1 5.2 5.2l-8.6 8.6a1.8 1.8 0 0 1-2.6-2.6l7.9-7.9"/>',
+  rapida: '<path d="M13 3L5 13h6l-1 8 8-10h-6z"/>',
+  respuestas: '<path d="M13 3L5 13h6l-1 8 8-10h-6z"/>',
   tienda: '<path d="M4 9l1.5-5h13L20 9"/><path d="M4 9h16v2a3 3 0 0 1-5.3 1.9A3 3 0 0 1 12 14a3 3 0 0 1-2.7-1.1A3 3 0 0 1 4 11z"/><path d="M5 13v7h14v-7"/>',
   facturacion: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6M9 16h3"/>',
   enlace: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
@@ -409,6 +412,7 @@ function startData() {
   w("priceLists", "priceLists");
   w("segments", "segments");
   w("pagos", "pagos", { orderBy: ["fecha", "desc"], limit: 2000 });
+  S.unsubs.push(fb.watchDoc("settings/respuestas", d => { S.quickReplies = (d && d.lista) || []; if (S.view === "respuestas" || S.view === "conv") scheduleRender(); }, () => { S.quickReplies = []; }));
   S.unsubs.push(fb.watchDoc("settings/tienda", d => { S.tiendaCfg = d || {}; if (S.view === "tienda") scheduleRender(); }, () => { S.tiendaCfg = {}; }));
   w("ratings", "ratings", { orderBy: ["at", "desc"], limit: 600 });
   w("aiStats", "aiStats");
@@ -460,7 +464,7 @@ const NAV = [
   [null, [["hoy", "Hoy"], ["conv", "Conversaciones"], ["embudo", "Embudo"], ["contactos", "Contactos"], ["agenda", "Agenda"]]],
   ["Comunidad", [["campanas", "Campañas"], ["segmentos", "Segmentos"], ["plantillas", "Plantillas"]]],
   ["Tienda", [["tienda", "Productos"], ["facturacion", "Facturación"]]],
-  ["Ajustes", [["asesora", "Asistente virtual"], ["calificaciones", "Calidad del asistente"], ["automatizaciones", "Automatizaciones"], ["equipo", "Equipo"], ["integraciones", "Integraciones"], ["importar", "Importar Excel"], ["exportar", "Exportar Excel"]]],
+  ["Ajustes", [["respuestas", "Respuestas rápidas"], ["asesora", "Asistente virtual"], ["calificaciones", "Calidad del asistente"], ["automatizaciones", "Automatizaciones"], ["equipo", "Equipo"], ["integraciones", "Integraciones"], ["importar", "Importar Excel"], ["exportar", "Exportar Excel"]]],
 ];
 function renderShell() {
   if (!S.me) return;
@@ -503,7 +507,7 @@ function renderShell() {
   $("#menuBtn").onclick = () => $("#side").classList.toggle("open");
   $("#gsearch").oninput = e => { S.search = e.target.value; if (S.view !== "contactos") go("contactos"); else renderShell(); };
   const views = { hoy: viewHoy, conv: viewConv, embudo: viewEmbudo, contactos: viewContactos, cotizaciones: viewCotizaciones,
-    tienda: viewTienda, facturacion: viewFacturacion, pedidos: viewPedidos, agenda: viewAgenda, reposicion: viewReposicion, metricas: viewMetricas, anuncios: viewAnuncios, captacion: viewCaptacion, carritos: viewCarritos, listas: viewListas, segmentos: viewSegmentos, calificaciones: viewCalificaciones, lineabase: viewLineaBase, ventacruzada: viewVentaCruzada, cartera: viewCartera, oportunidades: viewOportunidades, exportar: viewExportar, productos: viewProductos, plantillas: viewPlantillas, asesora: viewAsesora, canales: viewCanales, integraciones: viewIntegraciones, conectores: viewConectores, apps: viewApps, formularios: viewFormularios, automatizaciones: viewAutomatizaciones, campanas: viewCampanas, promociones: viewPromociones, equipo: viewEquipo, importar: viewImportar };
+    tienda: viewTienda, facturacion: viewFacturacion, respuestas: viewRespuestas, pedidos: viewPedidos, agenda: viewAgenda, reposicion: viewReposicion, metricas: viewMetricas, anuncios: viewAnuncios, captacion: viewCaptacion, carritos: viewCarritos, listas: viewListas, segmentos: viewSegmentos, calificaciones: viewCalificaciones, lineabase: viewLineaBase, ventacruzada: viewVentaCruzada, cartera: viewCartera, oportunidades: viewOportunidades, exportar: viewExportar, productos: viewProductos, plantillas: viewPlantillas, asesora: viewAsesora, canales: viewCanales, integraciones: viewIntegraciones, conectores: viewConectores, apps: viewApps, formularios: viewFormularios, automatizaciones: viewAutomatizaciones, campanas: viewCampanas, promociones: viewPromociones, equipo: viewEquipo, importar: viewImportar };
   (views[S.view] || viewHoy)($("#view"));
   hydrateMedia($("#view")); // fotos y audios de los clientes (Hoy, Conversaciones)
   $(".view").scrollTop = keepScroll;
@@ -1259,7 +1263,8 @@ function waApiPanel(ch, adm, hook) {
       <div class="chrow" style="align-items:center;gap:14px;flex-wrap:wrap"><img id="waFotoImg" src="${esc((S.waFoto || {}).foto || "")}" alt="" style="width:72px;height:72px;border-radius:50%;object-fit:cover;background:var(--soft);border:1px solid var(--line)${(S.waFoto || {}).foto ? "" : ";visibility:hidden"}">
         ${(ch.waLines || []).length ? `<select class="in" id="waFotoLn" style="max-width:220px"><option value="">Número principal</option>${ch.waLines.map(l => `<option value="${esc(l.id)}">${esc(l.name)}</option>`).join("")}</select>` : ""}
         <label class="btn">Subir foto<input type="file" id="waFotoF" accept="image/jpeg,image/png" hidden></label><button class="btn" type="button" id="waFotoDcd">Usar el logo de Días con Dios</button></div>
-      <small class="muted" style="display:block;margin-top:6px">La ven todas las personas a las que les escribes desde este número, en la app de WhatsApp y en WhatsApp Web. Se recorta en círculo; usa una imagen cuadrada. Puede tardar unos minutos en verse.</small></div>` : ""}
+      <small class="muted" style="display:block;margin-top:6px">La ven todas las personas a las que les escribes desde este número, en la app de WhatsApp y en WhatsApp Web. Se recorta en círculo; usa una imagen cuadrada. Puede tardar unos minutos en verse.</small></div>
+    <div class="wp-photo"><p class="eyebrow wp-eb">Perfil del negocio en WhatsApp</p>${waProfileForm()}</div>` : ""}
     <details class="wp-how"><summary>Varias líneas de WhatsApp</summary>
       <div class="lines">${(ch.waLines || []).map((l, i) => `<div class="line-i"><span class="ln-n">${esc(l.name)}</span><span class="mono muted">${esc(l.number || "")}</span><span class="muted">${l.owner ? "→ " + esc(l.owner) : "sin responsable fijo"}</span>${adm ? `<button class="link" data-rmline="${i}">Quitar</button>` : ""}</div>`).join("")
         || '<p class="muted" style="margin:4px 0">Solo usas el número principal. Agrega otra línea si tienes más números en la misma cuenta de WhatsApp Business.</p>'}
@@ -1339,6 +1344,12 @@ function viewCanales(el) {
         S.waFoto = r && r.foto ? r : { foto: data }; toast("Foto de WhatsApp cambiada. Puede tardar unos minutos en verse."); renderShell(); }
       catch (er) { toast(errMsg(er)); } };
     img.onerror = () => toast("No se pudo leer esa imagen"); img.src = src; };
+  if ($("#wpf")) $("#wpf").onsubmit = async e => {
+    e.preventDefault(); const b = $("#wpfok"); b.disabled = true; b.textContent = "Guardando en WhatsApp…";
+    const datos = { about: $("#wpAbout").value, description: $("#wpDesc").value, address: $("#wpAddr").value, email: $("#wpMail").value, vertical: $("#wpVert").value, websites: [$("#wpWeb1").value.trim(), $("#wpWeb2").value.trim()].filter(Boolean) };
+    try { const r = await fb.call("fotoWhatsApp", { accion: "perfil", datos, linea: ($("#waFotoLn") || {}).value || "" }); S.waFoto = { ...(S.waFoto || {}), ...r }; toast("Perfil de WhatsApp actualizado"); renderShell(); }
+    catch (er) { toast(errMsg(er)); } finally { b.disabled = false; b.textContent = "Guardar perfil"; }
+  };
   if ($("#waFotoF")) $("#waFotoF").onchange = e => { const f = e.target.files[0]; if (f) subirFoto(URL.createObjectURL(f)); };
   if ($("#waFotoDcd")) $("#waFotoDcd").onclick = () => subirFoto("logo-dcd-perfil.jpg");
   if ($("#waCheck")) $("#waCheck").onclick = async e => { const b = e.currentTarget; b.disabled = true; b.textContent = "Comprobando…";
@@ -2068,7 +2079,7 @@ function viewConv(el) {
       ${(() => { const cut = dcdMode() && !(S.showOld || {})[c.id] ? dcdSince(c) : 0, shown = cut ? S.msgs.filter(m => (m.ts || 0) >= cut) : S.msgs, hid = S.msgs.length - shown.length;
         return `<div class="msgs" id="msgs">${hid ? `<button class="older" id="showOld">Ver ${hid} ${hid === 1 ? "mensaje anterior" : "mensajes anteriores"}</button>` : S.msgsMore && !cut ? '<button class="older" id="older">Cargar mensajes anteriores</button>' : ""}${chatHtml(shown) || '<div class="daychip">Sin mensajes de Días con Dios todavía</div>'}</div>`; })()}
       <div class="composer">
-        ${canSend(c) && w.open ? `<div class="row"><button class="iconbtn cpic" id="cprod" type="button" aria-label="Enviar foto de un producto" title="Enviar foto de un producto">${icon("foto")}</button><textarea class="in" id="ctext" rows="1" placeholder="Escribe un mensaje por ${CHN[chOf(c)].label}">${esc(draftOf(c))}</textarea><button class="send" id="csend" aria-label="Enviar" title="Enviar">${icon("send")}</button></div>` : ""}
+        ${canSend(c) && w.open ? `<div class="row"><button class="iconbtn cpic" id="cprod" type="button" aria-label="Enviar foto de un producto" title="Enviar foto de un producto">${icon("foto")}</button><label class="iconbtn cpic" title="Enviar un archivo (PDF, Word, Excel, foto…)" aria-label="Enviar un archivo">${icon("clip")}<input type="file" id="cfile" hidden accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,image/jpeg,image/png"></label><button class="iconbtn cpic" id="cquick" type="button" aria-label="Respuestas rápidas" title="Respuestas rápidas (o escribe / )">${icon("rapida")}</button><div class="qr-pop" id="qrpop" hidden></div><textarea class="in" id="ctext" rows="1" placeholder="Escribe un mensaje por ${CHN[chOf(c)].label}">${esc(draftOf(c))}</textarea><button class="send" id="csend" aria-label="Enviar" title="Enviar">${icon("send")}</button></div>` : ""}
         ${canSend(c) && !w.open && chOf(c) === "whatsapp" ? `<div class="row"><select class="in" id="ctpl">${waTpls.map(t => `<option value="${t.id}">${esc(t.name)}</option>`).join("") || "<option value=''>No hay plantillas aprobadas</option>"}</select><button class="btn primary" id="ctplsend" ${waTpls.length ? "" : "disabled"}>Enviar plantilla</button></div>
           <small class="muted">Pasaron más de 24 h desde su último mensaje: WhatsApp solo permite plantillas aprobadas por Meta.</small>` : ""}
         ${canSend(c) && !w.open && chOf(c) !== "whatsapp" ? `<small class="muted">Pasaron más de 24 h desde su último mensaje: ${CHN[chOf(c)].label} no deja escribirle hasta que vuelva a escribir.</small>` : ""}
@@ -2091,7 +2102,13 @@ function viewConv(el) {
   if ($("#older")) $("#older").onclick = () => { S.keepScroll = box.scrollHeight - box.scrollTop; S.msgLimit += 300; S.msgsFor = null; watchConv(c.id); };
   $("#cback").onclick = () => { S.convSel = null; go("conv"); };
   if ($("#csend")) $("#csend").onclick = async () => { const t = $("#ctext").value.trim(); if (!t) return; $("#csend").disabled = true; await sendText(c, t); setDraft(c, ""); $("#ctext").value = ""; };
-  if ($("#ctext") && $("#csend")) $("#ctext").onkeydown = e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $("#csend").click(); } };
+  if ($("#ctext") && $("#csend")) $("#ctext").onkeydown = e => {
+    const pop = $("#qrpop"), first = pop && !pop.hidden && pop.querySelector("[data-qr-i]");
+    if (e.key === "Escape" && pop && !pop.hidden) { pop.hidden = true; return; }
+    if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); if (first) first.click(); else $("#csend").click(); }
+  };
+  if ($("#cquick")) bindQuickReplies(c);
+  if ($("#cfile")) $("#cfile").onchange = e => { const f = e.target.files[0]; e.target.value = ""; if (f) sendFile(c, f); };
   if ($("#ctplsend")) $("#ctplsend").onclick = () => sendTemplate(c, byId(S.templates, $("#ctpl").value));
   if ($("#cprod")) $("#cprod").onclick = () => pickProduct(c);
   if ($("#ctext")) $("#ctext").addEventListener("input", e => setDraft(c, e.target.value));
@@ -4238,4 +4255,76 @@ function openPago(id, preset) {
     catch (er) { toast(errMsg(er)); }
   };
   m.showModal();
+}
+
+
+// ===== Respuestas rápidas: textos guardados que se insertan en el chat (botón del rayo o escribiendo "/") =====
+const fillQuick = (t, c) => String(t || "").replace(/\{nombre\}/gi, (contactName(c) || "").split(" ")[0] || "");
+function bindQuickReplies(c) {
+  const box = $("#ctext"), pop = $("#qrpop");
+  const show = q => {
+    const nq = norm(q || ""), list = (S.quickReplies || []).filter(r => !nq || norm(r.atajo + " " + r.texto).includes(nq)).slice(0, 8);
+    pop.innerHTML = list.length ? list.map((r, i) => `<button type="button" data-qr-i="${(S.quickReplies || []).indexOf(r)}"><b>/${esc(r.atajo)}</b><span>${esc(r.texto.slice(0, 140))}</span></button>`).join("")
+      : `<p>${(S.quickReplies || []).length ? "Ninguna respuesta con ese atajo." : "Aún no tienes respuestas rápidas."}${isAdmin() ? ' <a href="#respuestas">Crear respuestas</a>' : ""}</p>`;
+    pop.hidden = false;
+    $$("[data-qr-i]", pop).forEach(b => b.onmousedown = e => { e.preventDefault();
+      const t = fillQuick(S.quickReplies[+b.dataset.qrI].texto, c); box.value = t; setDraft(c, t); pop.hidden = true; box.focus(); box.dispatchEvent(new Event("input")); });
+  };
+  $("#cquick").onclick = () => pop.hidden ? show("") : (pop.hidden = true);
+  box.addEventListener("input", () => { const v = box.value; if (/^\/\S*$/.test(v)) show(v.slice(1)); else if (!pop.hidden && v.startsWith("/") === false && document.activeElement === box) pop.hidden = true; });
+  if (!S.qrOutside) { S.qrOutside = true; document.addEventListener("mousedown", e => { const pp = $("#qrpop"); if (pp && !pp.hidden && !e.target.closest("#qrpop,#cquick,#ctext")) pp.hidden = true; }); }
+}
+function viewRespuestas(el) {
+  const list = (S.quickReplies || []).map(r => ({ ...r })), adm = isAdmin();
+  el.innerHTML = `<div class="page" style="max-width:860px">
+    <div class="page-head"><div><h1>Respuestas rápidas</h1><span class="sub">Textos que usas seguido. En el chat toca el rayo o escribe <b>/</b> y el atajo. <b>{nombre}</b> se cambia por el nombre de la persona.</span></div></div>
+    <div class="card" style="padding:0">
+      <div id="qrRows">${list.map((r, i) => qrRow(r, i, adm)).join("") || '<div class="empty" style="margin:0"><p>Aún no hay respuestas. Crea la primera abajo.</p></div>'}</div>
+      ${adm ? `<div class="qr-add"><button class="btn" id="qrAdd">+ Agregar respuesta</button><span class="spacer"></span><button class="btn primary" id="qrSave">Guardar cambios</button></div>` : ""}
+    </div>
+    ${list.length ? "" : `<p class="muted" style="font-size:12.5px;margin-top:10px">Ideas: <b>/plan</b> con el enlace del plan de lectura, <b>/gracias</b>, <b>/horario</b>, <b>/pago</b> con tu Nequi.</p>`}
+  </div>`;
+  if (!adm) return;
+  const read = () => $$(".qr-row", el).map(r => ({ atajo: r.querySelector("[data-a]").value.trim().replace(/^\/+/, "").replace(/\s+/g, "-").toLowerCase(), texto: r.querySelector("[data-t]").value.trim() })).filter(r => r.atajo && r.texto);
+  $("#qrAdd").onclick = () => { const rows = $("#qrRows"); if (rows.querySelector(".empty")) rows.innerHTML = ""; rows.insertAdjacentHTML("beforeend", qrRow({ atajo: "", texto: "" }, rows.children.length, true)); bindDel(); rows.lastElementChild.querySelector("[data-a]").focus(); };
+  const bindDel = () => $$("[data-qr-del]", el).forEach(b => b.onclick = () => b.closest(".qr-row").remove());
+  bindDel();
+  $("#qrSave").onclick = async () => {
+    const lista = read(), dup = lista.map(r => r.atajo).find((a, i, all) => all.indexOf(a) !== i);
+    if (dup) return toast(`El atajo /${dup} está repetido.`);
+    try { await fb.set("settings/respuestas", { lista: lista.slice(0, 200), updatedAt: Date.now() }); toast("Respuestas guardadas"); } catch (e) { toast(errMsg(e)); }
+  };
+}
+const qrRow = (r, i, adm) => `<div class="qr-row"><div class="qr-a"><span>/</span><input class="in" data-a value="${esc(r.atajo)}" placeholder="atajo" maxlength="30" ${adm ? "" : "disabled"}></div>
+  <textarea class="in" data-t rows="2" maxlength="4000" placeholder="Hola {nombre}, …" ${adm ? "" : "disabled"}>${esc(r.texto)}</textarea>${adm ? `<button class="iconbtn" type="button" data-qr-del aria-label="Quitar" title="Quitar">✕</button>` : ""}</div>`;
+
+// ===== Enviar un archivo desde el chat (PDF, Word, Excel, foto): se sube y se manda por WhatsApp =====
+async function sendFile(c, f) {
+  if (f.size > 7 * 1024 * 1024) return toast("El archivo pesa más de 7 MB.");
+  const cap = ($("#ctext") || {}).value || "";
+  if (!await ask(`¿Enviar «${f.name}» a ${contactName(c)}?${cap.trim() ? " El texto que escribiste va como mensaje del archivo." : ""}`, "Enviar")) return;
+  toast("Subiendo el archivo…");
+  try {
+    const b64 = await new Promise((ok, bad) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1]); r.onerror = () => bad(new Error("No se pudo leer el archivo.")); r.readAsDataURL(f); });
+    const up = await fb.call("tienda", { accion: "archivo", archivo: b64, nombre: f.name });
+    await fb.call("sendMessage", { contactId: c.id, text: cap.trim(), ...(up.imagen ? { image: up.url } : { document: { url: up.url, filename: up.filename } }) });
+    if (cap.trim()) { setDraft(c, ""); if ($("#ctext")) $("#ctext").value = ""; }
+    toast(up.imagen ? "Foto enviada" : "Archivo enviado");
+  } catch (e) { toast(/VENTANA_CERRADA/.test(errMsg(e)) ? "La ventana de 24 h está cerrada." : "No se pudo enviar: " + errMsg(e)); }
+}
+
+const WA_VERTICALS = [["NONPROFIT", "Organización sin ánimo de lucro"], ["EDU", "Educación"], ["EVENT_PLAN", "Eventos"], ["PROF_SERVICES", "Servicios profesionales"], ["RETAIL", "Tienda"], ["ENTERTAIN", "Entretenimiento"], ["OTHER", "Otra"]];
+function waProfileForm() {
+  const p = S.waFoto || {}, web = p.websites || [], loaded = "about" in p;
+  return `<form id="wpf" class="wpf">
+    ${loaded ? "" : '<p class="muted" style="margin:0 0 8px;font-size:12.5px">Cargando el perfil actual desde WhatsApp…</p>'}
+    <div><label class="lb" for="wpAbout">Info (frase corta bajo tu nombre)</label><input class="in" id="wpAbout" maxlength="139" value="${esc(p.about || "")}" placeholder="Cada día más cerca de Dios 🙏"></div>
+    <div><label class="lb" for="wpDesc">Descripción</label><textarea class="in" id="wpDesc" rows="3" maxlength="512" placeholder="Qué es Días con Dios y cómo acompañan a la comunidad">${esc(p.description || "")}</textarea></div>
+    <div class="grid2"><div><label class="lb" for="wpVert">Categoría</label><select class="in" id="wpVert"><option value="">—</option>${WA_VERTICALS.map(([k, t]) => `<option value="${k}" ${p.vertical === k ? "selected" : ""}>${t}</option>`).join("")}</select></div>
+      <div><label class="lb" for="wpMail">Correo</label><input class="in" id="wpMail" type="email" maxlength="128" value="${esc(p.email || "")}"></div></div>
+    <div><label class="lb" for="wpAddr">Dirección</label><input class="in" id="wpAddr" maxlength="256" value="${esc(p.address || "")}"></div>
+    <div class="grid2"><div><label class="lb" for="wpWeb1">Sitio web</label><input class="in" id="wpWeb1" type="url" value="${esc(web[0] || "")}" placeholder="https://diascondios.web.app"></div>
+      <div><label class="lb" for="wpWeb2">Otro enlace</label><input class="in" id="wpWeb2" type="url" value="${esc(web[1] || "")}" placeholder="https://diascondios.web.app/tienda.html"></div></div>
+    <div class="chrow"><small class="muted" style="flex:1">Es lo que ve la gente al tocar tu nombre en WhatsApp. El nombre visible se cambia en Meta.</small><button class="btn primary" id="wpfok" ${loaded ? "" : "disabled"}>Guardar perfil</button></div>
+  </form>`;
 }
